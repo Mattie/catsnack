@@ -1,0 +1,34 @@
+[package]
+name = "catsnack"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "../../README.md"
+description = "Rare-prefix text expansion without ordinary brace collisions"
+keywords = ["template", "text", "markdown", "cli"]
+categories = ["command-line-utilities", "template-engine"]
+
+[[bin]]
+name = "catsnack"
+path = "src/main.rs"
+
+[dependencies]
+catsnack-core = { version = "0.1.0", path = "../catsnack-core" }
+clap.workspace = true
+pathdiff.workspace = true
+serde_json.workspace = true
+same-file.workspace = true
+tempfile.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
+[dev-dependencies]
+assert_cmd = "2.0.17"
+base64.workspace = true
+predicates = "3.1.3"
+serde.workspace = true
+tempfile.workspace = true

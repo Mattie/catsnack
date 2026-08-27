@@ -1,0 +1,34 @@
+# Catsnack 0.1 test list
+
+Story: render collision-heavy UTF-8 documents from explicit values and recursive, capability-rooted includes while ordinary braces stay inert.
+
+## Goal set
+
+- `G1_RENDER_TREE`: the native CLI renders a document tree with values, defaults, and includes byte-for-byte.
+- `G2_COLLISION`: JSON, Jinja, doubled braces, Markdown code fences, and the inactive profile survive unchanged.
+- `G3_AUTHORITY`: traversal, unapproved environment access, and in-place output fail without committed output or leaked values.
+
+All three Goals are green on the development host. Hosted CI repeats the command-level suite on Linux, macOS, and Windows before release.
+
+## Steer rules
+
+- scanner handles Unicode/ASCII profiles, maximal prefix runs, nested delimiters, and value opacity;
+- expression environment exposes only strict JSON-like values plus `default`;
+- include planning is depth-first, cached, bounded, cycle-aware, and frozen before rendering;
+- capability roots authorize entry and include opens;
+- CLI context precedence, diagnostics, stdout, checking, and output commit match the public contract.
+
+## Unit candidates
+
+- delimiter state transitions;
+- include-spec parsing and root selection;
+- scalar formatting;
+- checked counters and stable source locations.
+
+## Lasting properties and contracts
+
+- inert BOM-free UTF-8 is byte-identical;
+- inserted values are never reparsed;
+- frozen plan plus context renders identically;
+- output and every work counter stay within configured limits;
+- supported-platform capability fixtures never return an outside-root canary.

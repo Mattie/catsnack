@@ -1,0 +1,17 @@
+# Repository agent instructions
+
+Follow the applicable user and global agent instructions.
+
+## Product invariants
+
+- Ordinary braces, doubled braces, JSON, Jinja, GitHub expressions, and the inactive profile stay inert.
+- One syntax profile applies to the entry and every include.
+- Inserted values remain opaque; included files are parsed as source.
+- Filesystem, environment, output, and future network/model authority stay explicit and separately testable.
+- Planning freezes bytes and provenance before deterministic rendering.
+- Snackplatter morsels remain a future sink over render events; do not introduce a morsel schema here.
+
+## Testing
+
+Start feature or bug work from one Goal and two nearby companion Goals. Drive meaningful rules with Steer tests and parser mechanics with Unit tests. Keep the shared base64 corpus language-neutral and assert exact bytes or stable diagnostic codes.
+

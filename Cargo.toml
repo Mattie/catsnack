@@ -1,0 +1,36 @@
+[workspace]
+members = [
+    "crates/catsnack-cli",
+    "crates/catsnack-core",
+]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+authors = ["Mattie"]
+license = "MIT"
+repository = "https://github.com/Mattie/catsnack"
+
+[workspace.dependencies]
+base64 = "0.22.1"
+cap-std = "=4.0.3"
+clap = { version = "4.5.47", features = ["derive"] }
+minijinja = { version = "=2.24.0", default-features = false, features = ["builtins", "fuel", "serde"] }
+pathdiff = "0.2.3"
+proptest = "1.7.0"
+same-file = "1.0.6"
+serde = { version = "1.0.219", features = ["derive"] }
+serde_json = "1.0.143"
+tempfile = "3.21.0"
+windows-sys = { version = "0.61.0", features = ["Win32_Storage_FileSystem"] }
+
+[profile.release]
+lto = "thin"
+strip = "symbols"
+
+# The profile that 'dist' will build with
+[profile.dist]
+inherits = "release"
+lto = "thin"

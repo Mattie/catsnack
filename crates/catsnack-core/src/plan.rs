@@ -1,0 +1,635 @@
+use crate::syntax::{ParsedNode, location, parse_source};
+use crate::{
+    CatsnackError, DiagnosticCode, IncludeFrame, Limits, SourceLocation, SourceSpan, SyntaxProfile,
+};
+use cap_std::ambient_authority;
+use cap_std::fs::Dir;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+const ENTRY_ROOT_ID: &str = "__ENTRY__";
+
+/// An opened filesystem authority used for entry or named-root access.
+#[derive(Clone)]
+pub struct FileRoot {
+    pub(crate) id: String,
+    pub(crate) dir: Arc<Dir>,
+    pub(crate) ambient_path: PathBuf,
+    pub(crate) named: bool,
+}
+
+impl FileRoot {
+    /// Open the default entry root with ambient authority at the caller boundary.
+    pub fn entry(path: impl AsRef<Path>) -> Result<Self, CatsnackError> {
+        Self::open(ENTRY_ROOT_ID, path.as_ref(), false)
+    }
+
+    /// Open an explicitly named root with ambient authority at the caller boundary.
+    pub fn named(name: &str, path: impl AsRef<Path>) -> Result<Self, CatsnackError> {
+        if !valid_root_name(name) {
+            return Err(CatsnackError::new(
+                DiagnosticCode::Root,
+                format!("invalid root name '{name}'; expected [A-Z][A-Z0-9_]*"),
+            ));
+        }
+        Self::open(name, path.as_ref(), true)
+    }
+
+    fn open(id: &str, path: &Path, named: bool) -> Result<Self, CatsnackError> {
+        let dir = Dir::open_ambient_dir(path, ambient_authority()).map_err(|error| {
+            CatsnackError::new(
+                DiagnosticCode::Root,
+                format!("cannot open root '{}': {error}", path.display()),
+            )
+        })?;
+        Ok(Self {
+            id: id.to_owned(),
+            dir: Arc::new(dir),
+            ambient_path: path.to_path_buf(),
+            named,
+        })
+    }
+
+    fn display_path(&self, relative: &Path) -> String {
+        if self.named {
+            let relative = relative.to_string_lossy().replace('\\', "/");
+            format!("%{}%/{relative}", self.id)
+        } else {
+            self.ambient_path.join(relative).display().to_string()
+        }
+    }
+}
+
+fn valid_root_name(name: &str) -> bool {
+    let mut characters = name.chars();
+    matches!(characters.next(), Some('A'..='Z'))
+        && characters.all(|character| {
+            character.is_ascii_uppercase() || character.is_ascii_digit() || character == '_'
+        })
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+struct SourceIdentity {
+    root_id: String,
+    canonical_relative: PathBuf,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Source {
+    identity: SourceIdentity,
+    authority_root_id: String,
+    pub(crate) display_path: String,
+    pub(crate) text: Arc<str>,
+    parsed: Arc<Vec<ParsedNode>>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum PlanNodeKind {
+    Literal(String),
+    Escaped(String),
+    Value {
+        expression: String,
+    },
+    Include {
+        request: String,
+        resolved_path: String,
+        child: Box<PlannedSource>,
+    },
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct PlanNode {
+    pub(crate) id: u64,
+    pub(crate) parent_id: Option<u64>,
+    pub(crate) source: Arc<Source>,
+    pub(crate) span: SourceSpan,
+    pub(crate) kind: PlanNodeKind,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct PlannedSource {
+    pub(crate) source: Arc<Source>,
+    pub(crate) nodes: Vec<PlanNode>,
+}
+
+/// One statically discovered value reference in deterministic source order.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Reference {
+    pub name: String,
+    pub source: SourceLocation,
+}
+
+/// A frozen file graph ready for repeated deterministic rendering.
+#[derive(Clone, Debug)]
+pub struct Plan {
+    pub(crate) root: PlannedSource,
+    pub(crate) limits: Limits,
+    references: Vec<Reference>,
+    source_paths: Vec<PathBuf>,
+}
+
+impl Plan {
+    pub fn required_references(&self) -> &[Reference] {
+        &self.references
+    }
+
+    pub fn source_paths(&self) -> &[PathBuf] {
+        &self.source_paths
+    }
+}
+
+/// Builds one immutable plan from opened roots and an entry-relative path.
+pub struct Planner {
+    roots: BTreeMap<String, FileRoot>,
+    profile: SyntaxProfile,
+    limits: Limits,
+    cache: HashMap<SourceIdentity, Arc<Source>>,
+    active: HashSet<SourceIdentity>,
+    references: Vec<Reference>,
+    seen_references: HashSet<String>,
+    source_paths: Vec<PathBuf>,
+    unique_source_bytes: usize,
+    include_edges: usize,
+    value_nodes: usize,
+    next_node_id: u64,
+}
+
+impl Planner {
+    pub fn new(
+        entry_root: FileRoot,
+        named_roots: impl IntoIterator<Item = FileRoot>,
+        profile: SyntaxProfile,
+        limits: Limits,
+    ) -> Result<Self, CatsnackError> {
+        Self::with_optional_entry_root(Some(entry_root), named_roots, profile, limits)
+    }
+
+    /// Build a planner for a virtual stdin entry.
+    ///
+    /// With no entry root, relative includes fail closed while explicitly named
+    /// roots remain available. Supplying an entry root gives relative includes
+    /// the same capability base as file-backed plans.
+    pub fn for_stdin(
+        entry_root: Option<FileRoot>,
+        named_roots: impl IntoIterator<Item = FileRoot>,
+        profile: SyntaxProfile,
+        limits: Limits,
+    ) -> Result<Self, CatsnackError> {
+        Self::with_optional_entry_root(entry_root, named_roots, profile, limits)
+    }
+
+    fn with_optional_entry_root(
+        entry_root: Option<FileRoot>,
+        named_roots: impl IntoIterator<Item = FileRoot>,
+        profile: SyntaxProfile,
+        limits: Limits,
+    ) -> Result<Self, CatsnackError> {
+        let mut roots = BTreeMap::new();
+        if let Some(entry_root) = entry_root {
+            roots.insert(entry_root.id.clone(), entry_root);
+        }
+        let mut named_root_count = 0_usize;
+        for root in named_roots {
+            if roots.contains_key(&root.id) {
+                return Err(CatsnackError::new(
+                    DiagnosticCode::Root,
+                    format!("root '{}' is registered more than once", root.id),
+                ));
+            }
+            named_root_count = named_root_count.saturating_add(1);
+            roots.insert(root.id.clone(), root);
+        }
+        if named_root_count > limits.named_roots {
+            return Err(CatsnackError::new(
+                DiagnosticCode::LimitNamedRoots,
+                format!(
+                    "{} named roots exceed the limit of {}",
+                    named_root_count, limits.named_roots
+                ),
+            ));
+        }
+        Ok(Self {
+            roots,
+            profile,
+            limits,
+            cache: HashMap::new(),
+            active: HashSet::new(),
+            references: Vec::new(),
+            seen_references: HashSet::new(),
+            source_paths: Vec::new(),
+            unique_source_bytes: 0,
+            include_edges: 0,
+            value_nodes: 0,
+            next_node_id: 1,
+        })
+    }
+
+    pub fn plan(mut self, entry_relative: impl AsRef<Path>) -> Result<Plan, CatsnackError> {
+        let root = self.build_source(ENTRY_ROOT_ID, entry_relative.as_ref(), 1, None, &[])?;
+        Ok(Plan {
+            root,
+            limits: self.limits,
+            references: self.references,
+            source_paths: self.source_paths,
+        })
+    }
+
+    /// Plan a virtual stdin entry whose relative includes start at the entry root.
+    pub fn plan_bytes(mut self, bytes: &[u8]) -> Result<Plan, CatsnackError> {
+        if bytes.len() > self.limits.source_bytes_per_file {
+            return Err(CatsnackError::new(
+                DiagnosticCode::LimitSourceFile,
+                format!(
+                    "stdin is larger than the {} byte per-file limit",
+                    self.limits.source_bytes_per_file
+                ),
+            ));
+        }
+        self.unique_source_bytes = bytes.len();
+        if self.unique_source_bytes > self.limits.total_unique_source_bytes {
+            return Err(CatsnackError::new(
+                DiagnosticCode::LimitSourceTotal,
+                format!(
+                    "unique source bytes exceed the {} byte limit",
+                    self.limits.total_unique_source_bytes
+                ),
+            ));
+        }
+        let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
+        let text = std::str::from_utf8(bytes).map_err(|error| {
+            let valid = &bytes[..error.valid_up_to()];
+            let valid_text = std::str::from_utf8(valid).unwrap_or_default();
+            CatsnackError::new(
+                DiagnosticCode::Utf8,
+                format!("stdin is not valid UTF-8: {error}"),
+            )
+            .at(location("<stdin>", valid_text, valid_text.len()))
+        })?;
+        let parsed = parse_source(text, "<stdin>", self.profile, self.limits.expression_bytes)?;
+        let source = Arc::new(Source {
+            identity: SourceIdentity {
+                root_id: "__VIRTUAL_STDIN__".to_owned(),
+                canonical_relative: PathBuf::from("__stdin__"),
+            },
+            authority_root_id: ENTRY_ROOT_ID.to_owned(),
+            display_path: "<stdin>".to_owned(),
+            text: Arc::from(text),
+            parsed: Arc::new(parsed),
+        });
+        self.active.insert(source.identity.clone());
+        let root = self.build_loaded_source(&source, 1, None, &[])?;
+        self.active.remove(&source.identity);
+        Ok(Plan {
+            root,
+            limits: self.limits,
+            references: self.references,
+            source_paths: self.source_paths,
+        })
+    }
+
+    fn build_source(
+        &mut self,
+        root_id: &str,
+        requested: &Path,
+        depth: usize,
+        parent_id: Option<u64>,
+        include_stack: &[IncludeFrame],
+    ) -> Result<PlannedSource, CatsnackError> {
+        if depth > self.limits.include_depth {
+            return Err(CatsnackError::new(
+                DiagnosticCode::LimitIncludeDepth,
+                format!(
+                    "include depth {depth} exceeds the limit of {}",
+                    self.limits.include_depth
+                ),
+            )
+            .with_include_stack(include_stack.to_vec()));
+        }
+
+        let source = self
+            .load_source(root_id, requested)
+            .map_err(|error| error.with_include_stack(include_stack.to_vec()))?;
+        if !self.active.insert(source.identity.clone()) {
+            return Err(CatsnackError::new(
+                DiagnosticCode::Cycle,
+                format!("include cycle reaches '{}'", source.display_path),
+            )
+            .at(location(&source.display_path, &source.text, 0))
+            .with_include_stack(include_stack.to_vec()));
+        }
+
+        let result = self.build_loaded_source(&source, depth, parent_id, include_stack);
+        self.active.remove(&source.identity);
+        result
+    }
+
+    fn build_loaded_source(
+        &mut self,
+        source: &Arc<Source>,
+        depth: usize,
+        parent_id: Option<u64>,
+        include_stack: &[IncludeFrame],
+    ) -> Result<PlannedSource, CatsnackError> {
+        let mut planned_nodes = Vec::with_capacity(source.parsed.len());
+        for parsed in source.parsed.iter() {
+            let id = self.allocate_node_id()?;
+            let (span, kind) = match parsed {
+                ParsedNode::Literal { text, span } => (*span, PlanNodeKind::Literal(text.clone())),
+                ParsedNode::Escaped { text, span } => (*span, PlanNodeKind::Escaped(text.clone())),
+                ParsedNode::Value {
+                    expression,
+                    references,
+                    span,
+                } => {
+                    self.value_nodes = checked_increment(
+                        self.value_nodes,
+                        self.limits.value_nodes,
+                        DiagnosticCode::LimitValueNodes,
+                        "value nodes",
+                    )
+                    .map_err(|error| {
+                        error
+                            .at(location(&source.display_path, &source.text, span.start))
+                            .with_include_stack(include_stack.to_vec())
+                    })?;
+                    for reference in references {
+                        if self.seen_references.insert(reference.clone()) {
+                            self.references.push(Reference {
+                                name: reference.clone(),
+                                source: location(&source.display_path, &source.text, span.start),
+                            });
+                        }
+                    }
+                    (
+                        *span,
+                        PlanNodeKind::Value {
+                            expression: expression.clone(),
+                        },
+                    )
+                }
+                ParsedNode::Include { spec, span } => {
+                    self.include_edges = checked_increment(
+                        self.include_edges,
+                        self.limits.include_edges,
+                        DiagnosticCode::LimitIncludeEdges,
+                        "include edges",
+                    )
+                    .map_err(|error| {
+                        error
+                            .at(location(&source.display_path, &source.text, span.start))
+                            .with_include_stack(include_stack.to_vec())
+                    })?;
+                    let (target_root, target_path) = self.resolve_include(source, spec, *span)?;
+                    let frame_location = location(&source.display_path, &source.text, span.start);
+                    let mut child_stack = include_stack.to_vec();
+                    child_stack.push(IncludeFrame {
+                        path: frame_location.path,
+                        line: frame_location.line,
+                        column: frame_location.column,
+                    });
+                    let child = self.build_source(
+                        &target_root,
+                        &target_path,
+                        depth + 1,
+                        Some(id),
+                        &child_stack,
+                    )?;
+                    let resolved_path = child.source.display_path.clone();
+                    (
+                        *span,
+                        PlanNodeKind::Include {
+                            request: spec.clone(),
+                            resolved_path,
+                            child: Box::new(child),
+                        },
+                    )
+                }
+            };
+            planned_nodes.push(PlanNode {
+                id,
+                parent_id,
+                source: source.clone(),
+                span,
+                kind,
+            });
+        }
+        Ok(PlannedSource {
+            source: source.clone(),
+            nodes: planned_nodes,
+        })
+    }
+
+    fn load_source(
+        &mut self,
+        root_id: &str,
+        requested: &Path,
+    ) -> Result<Arc<Source>, CatsnackError> {
+        let root = self.roots.get(root_id).ok_or_else(|| {
+            CatsnackError::new(
+                DiagnosticCode::Root,
+                format!("root '{root_id}' is not registered"),
+            )
+        })?;
+        let canonical = root.dir.canonicalize(requested).map_err(|error| {
+            CatsnackError::new(
+                DiagnosticCode::IncludePath,
+                format!("cannot resolve '{}': {error}", requested.display()),
+            )
+        })?;
+        let identity = SourceIdentity {
+            root_id: root_id.to_owned(),
+            canonical_relative: canonical.clone(),
+        };
+        if let Some(source) = self.cache.get(&identity) {
+            return Ok(source.clone());
+        }
+
+        let display_path = root.display_path(&canonical);
+        let ambient_path = root.ambient_path.join(&canonical);
+        let mut file = root.dir.open(&canonical).map_err(|error| {
+            CatsnackError::new(
+                DiagnosticCode::IncludeIo,
+                format!("cannot open '{display_path}': {error}"),
+            )
+        })?;
+        let read_limit = self.limits.source_bytes_per_file.saturating_add(1);
+        let mut bytes = Vec::with_capacity(read_limit.min(64 * 1024));
+        file.by_ref()
+            .take(read_limit as u64)
+            .read_to_end(&mut bytes)
+            .map_err(|error| {
+                CatsnackError::new(
+                    DiagnosticCode::IncludeIo,
+                    format!("cannot read '{display_path}': {error}"),
+                )
+            })?;
+        if bytes.len() > self.limits.source_bytes_per_file {
+            return Err(CatsnackError::new(
+                DiagnosticCode::LimitSourceFile,
+                format!(
+                    "source is larger than the {} byte per-file limit",
+                    self.limits.source_bytes_per_file
+                ),
+            ));
+        }
+        self.unique_source_bytes = self
+            .unique_source_bytes
+            .checked_add(bytes.len())
+            .ok_or_else(|| {
+                CatsnackError::new(
+                    DiagnosticCode::LimitSourceTotal,
+                    "total source byte counter overflowed",
+                )
+            })?;
+        if self.unique_source_bytes > self.limits.total_unique_source_bytes {
+            return Err(CatsnackError::new(
+                DiagnosticCode::LimitSourceTotal,
+                format!(
+                    "unique source bytes exceed the {} byte limit",
+                    self.limits.total_unique_source_bytes
+                ),
+            ));
+        }
+
+        let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes);
+        let text = std::str::from_utf8(bytes).map_err(|error| {
+            let valid = &bytes[..error.valid_up_to()];
+            let valid_text = std::str::from_utf8(valid).unwrap_or_default();
+            CatsnackError::new(
+                DiagnosticCode::Utf8,
+                format!("source is not valid UTF-8: {error}"),
+            )
+            .at(location(&display_path, valid_text, valid_text.len()))
+        })?;
+        let parsed = parse_source(
+            text,
+            &display_path,
+            self.profile,
+            self.limits.expression_bytes,
+        )?;
+        let source = Arc::new(Source {
+            identity: identity.clone(),
+            authority_root_id: root_id.to_owned(),
+            display_path,
+            text: Arc::from(text),
+            parsed: Arc::new(parsed),
+        });
+        self.source_paths.push(ambient_path);
+        self.cache.insert(identity, source.clone());
+        Ok(source)
+    }
+
+    fn resolve_include(
+        &self,
+        source: &Source,
+        spec: &str,
+        span: SourceSpan,
+    ) -> Result<(String, PathBuf), CatsnackError> {
+        if let Some((root_name, remaining)) = parse_named_root(spec) {
+            if remaining.is_empty() {
+                return Err(CatsnackError::new(
+                    DiagnosticCode::IncludePath,
+                    format!("named root '{root_name}' requires a relative file path"),
+                )
+                .at(location(&source.display_path, &source.text, span.start)));
+            }
+            if !self.roots.contains_key(root_name) {
+                return Err(CatsnackError::new(
+                    DiagnosticCode::Root,
+                    format!("named root '{root_name}' is not registered"),
+                )
+                .at(location(&source.display_path, &source.text, span.start)));
+            }
+            return Ok((root_name.to_owned(), PathBuf::from(remaining)));
+        }
+
+        let mut relative = source
+            .identity
+            .canonical_relative
+            .parent()
+            .unwrap_or_else(|| Path::new(""))
+            .to_path_buf();
+        relative.push(spec);
+        Ok((source.authority_root_id.clone(), relative))
+    }
+
+    fn allocate_node_id(&mut self) -> Result<u64, CatsnackError> {
+        let id = self.next_node_id;
+        self.next_node_id = self.next_node_id.checked_add(1).ok_or_else(|| {
+            CatsnackError::new(
+                DiagnosticCode::LimitValueNodes,
+                "node ID counter overflowed",
+            )
+        })?;
+        Ok(id)
+    }
+}
+
+fn parse_named_root(spec: &str) -> Option<(&str, &str)> {
+    let rest = spec.strip_prefix('%')?;
+    let closing = rest.find('%')?;
+    let name = &rest[..closing];
+    let path = rest[closing + 1..].strip_prefix('/')?;
+    if valid_root_name(name) {
+        Some((name, path))
+    } else {
+        None
+    }
+}
+
+fn checked_increment(
+    current: usize,
+    limit: usize,
+    code: DiagnosticCode,
+    label: &str,
+) -> Result<usize, CatsnackError> {
+    let next = current
+        .checked_add(1)
+        .ok_or_else(|| CatsnackError::new(code, format!("{label} counter overflowed")))?;
+    if next > limit {
+        Err(CatsnackError::new(
+            code,
+            format!("{label} exceed the limit of {limit}"),
+        ))
+    } else {
+        Ok(next)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn named_root_validation_is_ascii_and_explicit() {
+        assert!(valid_root_name("SKILLDIR"));
+        assert!(valid_root_name("ROOT_2"));
+        assert!(!valid_root_name("skilldir"));
+        assert!(!valid_root_name("2ROOT"));
+        assert!(!valid_root_name("ROOT-DIR"));
+    }
+
+    #[test]
+    fn planner_freezes_recursive_source_graph() {
+        let temp = tempfile::tempdir().expect("temporary root");
+        fs::write(temp.path().join("entry.md"), "A🐈<child.md>Z").expect("entry");
+        fs::write(temp.path().join("child.md"), "🐈{name}").expect("child");
+        let root = FileRoot::entry(temp.path()).expect("entry root");
+        let plan = Planner::new(root, [], SyntaxProfile::Unicode, Limits::default())
+            .expect("planner")
+            .plan("entry.md")
+            .expect("plan");
+        fs::write(temp.path().join("child.md"), "changed").expect("mutate fixture");
+
+        assert_eq!(plan.required_references()[0].name, "name");
+        assert_eq!(plan.source_paths().len(), 2);
+        assert!(matches!(
+            &plan.root.nodes[1].kind,
+            PlanNodeKind::Include { child, .. }
+                if matches!(&child.nodes[0].kind, PlanNodeKind::Value { expression } if expression == "name")
+        ));
+    }
+}

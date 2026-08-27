@@ -1,0 +1,128 @@
+{
+  "format_version": 1,
+  "cases": [
+    {
+      "id": "collision.inert-braces",
+      "syntax": "unicode",
+      "entry": "entry.md",
+      "files": {
+        "entry.md": "SlNPTiB7e25hbWV9fSBDQVR7bmFtZX0K"
+      },
+      "context": {},
+      "expected_output": "SlNPTiB7e25hbWV9fSBDQVR7bmFtZX0K"
+    },
+    {
+      "id": "literal.maximal-prefix-runs",
+      "syntax": "unicode",
+      "entry": "entry.md",
+      "files": {
+        "entry.md": "8J+QiHtuYW1lfXzwn5CI8J+QiHtuYW1lfXzwn5CI8J+QiPCfkIh7bmFtZX0="
+      },
+      "context": {"name": "M"},
+      "expected_output": "TXzwn5CIe25hbWV9fPCfkIhN"
+    },
+    {
+      "id": "profiles.ascii-exclusive",
+      "syntax": "ascii",
+      "entry": "entry.md",
+      "files": {
+        "entry.md": "Q0FUe25hbWV9fPCfkIh7bmFtZX0="
+      },
+      "context": {"name": "M"},
+      "expected_output": "TXzwn5CIe25hbWV9"
+    },
+    {
+      "id": "values.default-falsey",
+      "syntax": "unicode",
+      "entry": "entry.md",
+      "files": {
+        "entry.md": "8J+QiHttaXNzaW5nIHwgZGVmYXVsdCgieCIpfXzwn5CIe3plcm8gfCBkZWZhdWx0KCJ4IiwgdHJ1ZSl9"
+      },
+      "context": {"zero": 0},
+      "expected_output": "eHx4"
+    },
+    {
+      "id": "values.inserted-text-is-opaque",
+      "syntax": "unicode",
+      "entry": "entry.md",
+      "files": {
+        "entry.md": "8J+QiHt2YWx1ZX0="
+      },
+      "context": {"value": "🐈{other}"},
+      "expected_output": "8J+QiHtvdGhlcn0="
+    },
+    {
+      "id": "includes.recursive-source",
+      "syntax": "unicode",
+      "entry": "entry.md",
+      "files": {
+        "entry.md": "QfCfkIg8cGFydC5tZD5a",
+        "part.md": "8J+QiHtuYW1lfQ=="
+      },
+      "context": {"name": "M"},
+      "expected_output": "QU1a"
+    },
+    {
+      "id": "encoding.bom-and-crlf",
+      "syntax": "unicode",
+      "entry": "entry.md",
+      "files": {
+        "entry.md": "77u/YQ0KYg0K"
+      },
+      "context": {},
+      "expected_output": "YQ0KYg0K"
+    },
+    {
+      "id": "syntax.empty-value",
+      "syntax": "unicode",
+      "entry": "entry.md",
+      "files": {
+        "entry.md": "8J+QiHt9"
+      },
+      "context": {},
+      "expected_error": "E_SYNTAX"
+    },
+    {
+      "id": "values.allocation-operator-denied",
+      "syntax": "unicode",
+      "entry": "entry.md",
+      "files": {
+        "entry.md": "8J+QiHt2YWx1ZSAqIDEwMDAwMDAwMH0="
+      },
+      "context": {"value": "x"},
+      "expected_error": "E_EXPR"
+    },
+    {
+      "id": "profiles.variation-selector-is-text",
+      "syntax": "unicode",
+      "entry": "entry.md",
+      "files": {
+        "entry.md": "8J+QiO+4j3tuYW1lfXzwn5CIe25hbWV9"
+      },
+      "context": {"name": "M"},
+      "expected_output": "8J+QiO+4j3tuYW1lfXxN"
+    },
+    {
+      "id": "includes.explicit-named-root",
+      "syntax": "unicode",
+      "entry": "entry/entry.md",
+      "files": {
+        "entry/entry.md": "8J+QiDwlU0tJTExESVIlL3BhcnQubWQ+",
+        "skill/part.md": "bmFtZWQ="
+      },
+      "roots": {"SKILLDIR": "skill"},
+      "context": {},
+      "expected_output": "bmFtZWQ="
+    },
+    {
+      "id": "encoding.invalid-utf8",
+      "syntax": "unicode",
+      "entry": "entry.md",
+      "files": {
+        "entry.md": "YWJj/w=="
+      },
+      "context": {},
+      "expected_error": "E_UTF8"
+    }
+  ]
+}
