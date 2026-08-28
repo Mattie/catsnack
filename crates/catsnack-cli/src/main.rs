@@ -308,6 +308,7 @@ impl LimitArgs {
         if let Some(value) = self.max_output_bytes {
             limits.expanded_output_bytes = positive(value, "max-output-bytes")?;
         }
+        limits.validate()?;
         Ok(limits)
     }
 }

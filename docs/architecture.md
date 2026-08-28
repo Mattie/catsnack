@@ -7,6 +7,18 @@ The native implementation separates authority, planning, and rendering.
 3. The renderer evaluates scalar expressions against that immutable graph and context. It performs no source-file I/O and appends each event only after checking the output bound.
 4. The CLI commits successful output to stdout or replaces a destination through a same-directory temporary file.
 
+The Python extension exposes the same immutable `Plan`, its ordered static
+references, rendering, diagnostics, and provenance events. Its wrapper freezes
+only portable JSON-like values and rejects cycles, non-string keys, non-finite
+numbers, out-of-range integers, and host objects before crossing the native
+boundary.
+
+`catsnack.chatsnack` is a thin optional adapter. It plans first, sends only
+unresolved static `text.Name` and `chat.Name` references to Chatsnack's public
+resolver, merges the returned primitive namespaces without overriding explicit
+values, and renders once. Imports are lazy and the adapter never reaches
+Chatsnack's private prompt-building methods.
+
 The scanner is Catsnack-owned. MiniJinja is confined to expression parsing and evaluation inside active value nodes. It starts from an empty environment and cannot see includes, files, process environment, clocks, randomness, loaders, templates, or network APIs.
 
 ## Determinism boundary
@@ -15,11 +27,10 @@ A frozen plan plus the same JSON context and limits has the same ordered result.
 
 ## Provenance-aware output path
 
-The core currently returns flattened text and an ordered `RenderEvent` stream. Events carry node and parent IDs, event kind, source identity, byte span, include request/resolution where applicable, and emitted text. That boundary lets a future output sink preserve expansion provenance or emit separate Snackplatter items without reparsing flattened output.
+The core and Python `Rendered` value return flattened text and an ordered `RenderEvent` stream. Events carry node and parent IDs, event kind, source identity, byte span, include request/resolution where applicable, and emitted text. That boundary lets a future output sink preserve expansion provenance or emit separate Snackplatter items without reparsing flattened output.
 
 The 0.1 CLI emits only flattened text. Catsnack does not define a Snackplatter morsel schema, grouping policy, or publication protocol in this release.
 
 ## Trust boundary
 
 Template text and include requests may be hostile. Direct values, JSON context files, roots, environment grants, limit overrides, and output destinations are caller-controlled authority. The operating system, the executable, approved root owners, and reviewed locked dependencies are trusted. See [the security model](security.md) for enforcement details.
-

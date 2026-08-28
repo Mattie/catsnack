@@ -1,0 +1,32 @@
+[build-system]
+requires = ["maturin>=1.15,<2"]
+build-backend = "maturin"
+
+[project]
+name = "catsnack"
+dynamic = ["version"]
+description = "Collision-resistant, deterministic text expansion"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "Mattie" }]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Rust",
+    "Typing :: Typed",
+]
+
+[project.optional-dependencies]
+chatsnack = ["chatsnack>=0.8,<0.9"]
+
+[tool.maturin]
+manifest-path = "../crates/catsnack-python/Cargo.toml"
+python-source = "."
+module-name = "catsnack._native"
+bindings = "pyo3"
+strip = true
+exclude = ["catsnack/__pycache__/**", "catsnack/**/*.pyc"]
+include = [
+    { path = "LICENSE-MIT", from = "out-dir", to = "catsnack/licenses/", crate-name = "catsnack-python" },
+    { path = "THIRD_PARTY-LICENSES.html", from = "out-dir", to = "catsnack/licenses/", crate-name = "catsnack-python" },
+]

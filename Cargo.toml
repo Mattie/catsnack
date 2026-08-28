@@ -2,6 +2,7 @@
 members = [
     "crates/catsnack-cli",
     "crates/catsnack-core",
+    "crates/catsnack-python",
 ]
 resolver = "3"
 
@@ -20,6 +21,7 @@ clap = { version = "4.5.47", features = ["derive"] }
 minijinja = { version = "=2.24.0", default-features = false, features = ["builtins", "fuel", "serde"] }
 pathdiff = "0.2.3"
 proptest = "1.7.0"
+pyo3 = "=0.29.2"
 same-file = "1.0.6"
 serde = { version = "1.0.219", features = ["derive"] }
 serde_json = "1.0.143"

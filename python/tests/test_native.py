@@ -1,0 +1,97 @@
+import json
+import subprocess
+import sys
+
+import pytest
+
+import catsnack
+
+
+def test_ordinary_braces_and_inactive_ascii_profile_are_inert():
+    source = 'Jinja {{ value }}; JSON {"x": 1}; CAT{name}; 🐈{name}'
+
+    rendered = catsnack.plan_text(source).render({"name": "Miso"})
+
+    assert rendered.text == (
+        'Jinja {{ value }}; JSON {"x": 1}; CAT{name}; Miso'
+    )
+    assert any(event["kind"] == "value" for event in rendered.events)
+
+
+def test_plan_exposes_static_references_before_rendering():
+    planned = catsnack.plan_text("🐈{text.Voice} 🐈{task}")
+
+    assert planned.required_references == ("text.Voice", "task")
+    assert planned.render({"text": {"Voice": "terse"}, "task": "fix"}).text == (
+        "terse fix"
+    )
+
+
+def test_relative_include_requires_an_explicit_root(tmp_path):
+    (tmp_path / "child.md").write_text("child", encoding="utf-8")
+
+    with pytest.raises(catsnack.CatsnackError) as caught:
+        catsnack.plan_text("🐈<child.md>")
+    assert caught.value.code == "E_ROOT"
+
+    assert (
+        catsnack.plan_text("🐈<child.md>", root_dir=tmp_path)
+        .render()
+        .text
+        == "child"
+    )
+
+
+def test_hard_limit_ceiling_is_enforced_at_the_library_boundary():
+    with pytest.raises(catsnack.CatsnackError) as caught:
+        catsnack.plan_text("plain", limits={"include_depth": 257})
+
+    assert caught.value.code == "E_CONTEXT"
+
+
+@pytest.mark.parametrize(
+    "context",
+    [
+        {1: "converted by permissive JSON encoders"},
+        {"value": float("nan")},
+        {"value": 2**64},
+        {"value": ("host", "tuple")},
+    ],
+)
+def test_context_freeze_rejects_nonportable_host_values(context):
+    with pytest.raises(TypeError, match="finite JSON-like"):
+        catsnack.plan_text("plain").render(context)
+
+
+def test_context_freeze_rejects_cycles():
+    context = {}
+    context["self"] = context
+
+    with pytest.raises(TypeError, match="finite JSON-like"):
+        catsnack.plan_text("plain").render(context)
+
+
+def test_falsey_non_mapping_context_is_not_silently_replaced():
+    with pytest.raises(TypeError, match="must be a mapping"):
+        catsnack.plan_text("plain").render([])
+
+
+def test_importing_optional_adapter_does_not_import_chatsnack_or_create_files(tmp_path):
+    code = """
+import json
+import os
+import sys
+before = sorted(os.listdir('.'))
+import catsnack.chatsnack
+after = sorted(os.listdir('.'))
+print(json.dumps({'loaded': 'chatsnack' in sys.modules, 'same': before == after}))
+"""
+    process = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=tmp_path,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    assert json.loads(process.stdout) == {"loaded": False, "same": True}

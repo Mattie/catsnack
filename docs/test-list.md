@@ -7,6 +7,8 @@ Story: render collision-heavy UTF-8 documents from explicit values and recursive
 - `G1_RENDER_TREE`: the native CLI renders a document tree with values, defaults, and includes byte-for-byte.
 - `G2_COLLISION`: JSON, Jinja, doubled braces, Markdown code fences, and the inactive profile survive unchanged.
 - `G3_AUTHORITY`: traversal, unapproved environment access, and in-place output fail without committed output or leaked values.
+- `G4_PYTHON_PARITY`: the native Python binding runs the shared byte corpus and preserves structured diagnostics and render events.
+- `G5_FILLING_AUTHORITY`: explicit values bypass lookup, recursive text is bounded, and transitive chat work is denied before source access unless granted.
 
 All three Goals are green on the development host. Hosted CI repeats the command-level suite on Linux, macOS, and Windows before release.
 
@@ -17,6 +19,8 @@ All three Goals are green on the development host. Hosted CI repeats the command
 - include planning is depth-first, cached, bounded, cycle-aware, and frozen before rendering;
 - capability roots authorize entry and include opens;
 - CLI context precedence, diagnostics, stdout, checking, and output commit match the public contract.
+- Python import is side-effect free, context freezing rejects host values, and the optional adapter imports Chatsnack only for unresolved static fillings;
+- Chatsnack resolution uses stable first-reference scheduling, bounded concurrency, finite graph limits, opaque inserted values, and content-free failure messages.
 
 ## Unit candidates
 

@@ -186,6 +186,7 @@ impl Planner {
         profile: SyntaxProfile,
         limits: Limits,
     ) -> Result<Self, CatsnackError> {
+        limits.validate()?;
         let mut roots = BTreeMap::new();
         if let Some(entry_root) = entry_root {
             roots.insert(entry_root.id.clone(), entry_root);

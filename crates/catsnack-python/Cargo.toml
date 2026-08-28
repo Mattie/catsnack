@@ -1,0 +1,19 @@
+[package]
+name = "catsnack-python"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "Native Python bindings for Catsnack"
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+catsnack-core = { path = "../catsnack-core", version = "=0.1.0" }
+pyo3 = { workspace = true, features = ["abi3-py311", "extension-module"] }
+serde_json.workspace = true

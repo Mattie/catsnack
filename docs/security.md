@@ -18,22 +18,35 @@ Operators `+`, `*`, and `~` are denied outside string literals because they can 
 
 The native command reads no process environment by default. `--allow-env NAME` copies only that name when present. Static `env.NAME` references without explicit context or a matching grant fail before evaluation and do not test whether the process contains the name. Dynamic indexing sees only the already composed `env` map.
 
-The core and CLI have no network client or model integration. Any future Chatsnack adapter must finish explicitly authorized remote filling resolution before invoking the deterministic core.
+The core, CLI, base Python module, and native extension have no network client
+or model integration. `catsnack.chatsnack` imports Chatsnack only when an active
+static filling reference lacks an explicit value. `text.*` resolution remains
+local. An unresolved `chat.*` reference, including one reached transitively
+through text, fails before source access unless that invocation sets
+`allow_chat=True`. Allowed model results are frozen into the primitive context
+before deterministic rendering begins.
 
-## Default limits
+The filling resolver reports dependency references and chains without prompt
+or response content. Its defaults are 16 recursion levels, 256 filling nodes,
+16 chat calls, and four concurrent chat calls. The corresponding hard ceilings
+are 64, 4,096, 256, and 32. Already-started authorized chat calls can still
+incur cost if a sibling call later fails.
 
-| Limit | Default |
-| --- | ---: |
-| source bytes per file | 4 MiB |
-| total unique source bytes | 16 MiB |
-| include depth | 32 |
-| include edges | 1,024 |
-| named roots | 32 |
-| value nodes | 4,096 |
-| expression bytes | 8 KiB |
-| expression fuel | 10,000 per value |
-| context JSON | 4 MiB |
-| expanded output | 32 MiB |
+## Core limits
 
-Every counter uses checked arithmetic and fails before crossing its configured boundary.
+| Limit | Default | Hard ceiling |
+| --- | ---: | ---: |
+| source bytes per file | 4 MiB | 64 MiB |
+| total unique source bytes | 16 MiB | 256 MiB |
+| include depth | 32 | 256 |
+| include edges | 1,024 | 65,536 |
+| named roots | 32 | 256 |
+| value nodes | 4,096 | 65,536 |
+| expression bytes | 8 KiB | 1 MiB |
+| expression fuel | 10,000 per value | 10,000,000 |
+| expression recursion | 64 | 256 |
+| context JSON | 4 MiB | 64 MiB |
+| expanded output | 32 MiB | 512 MiB |
 
+Every limit must be positive, cannot exceed its compiled ceiling, and fails
+before crossing its configured boundary.

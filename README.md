@@ -43,13 +43,36 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 ```
 
+The optional Python package uses the same Rust core through a native ABI3
+extension:
+
+```python
+from catsnack import plan
+
+document = plan("prompt.md")
+print(document.required_references)
+print(document.render({"name": "Mattie"}).text)
+```
+
+Chatsnack filling resolution is a separate, lazy phase:
+
+```python
+from catsnack.chatsnack import render
+
+text = await render("prompt.md", task=task)
+```
+
+Only statically discovered, cat-prefixed `text.Name` and `chat.Name`
+references enter that adapter. Explicit values win without a catalog lookup,
+and unresolved chat fillings require `allow_chat=True` for each invocation.
+
 The language-neutral byte corpus is in [`conformance/cases.json`](conformance/cases.json). Goal tests exercise the released command, Steer tests cover meaningful rules, and Unit tests stay close to parser mechanics.
 
 The core also records ordered render provenance for future output sinks while the 0.1 CLI emits one flattened byte stream. See [the architecture note](docs/architecture.md).
 
 ## Status
 
-The 0.1 native core and CLI are implemented and unreleased. Package and release publication follows hosted cross-platform conformance and artifact verification.
+The 0.1 native core, CLI, Python binding, Chatsnack adapter, and agent skill are implemented and unreleased. Publication follows the [release-readiness gates](docs/release-readiness.md), including hosted cross-platform conformance and artifact verification.
 
 ## License
 

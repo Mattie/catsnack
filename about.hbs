@@ -18,7 +18,7 @@
     <h2>{{name}}</h2>
     <p>Used by:
       {{#each used_by}}
-      <code>{{crate.name}} {{crate.version}}</code>{{#unless @last}}, {{/unless}}
+      <code>{{crate.name}} {{crate.version}}</code>{{#unless @last}},{{/unless}}
       {{/each}}
     </p>
     <pre>{{text}}</pre>
@@ -26,4 +26,3 @@
   {{/each}}
 </body>
 </html>
-

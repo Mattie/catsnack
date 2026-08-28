@@ -9,6 +9,8 @@ cargo-dist-version = "0.32.0"
 cargo-auditable = true
 # Generate CycloneDX SBOMs and include them with release artifacts.
 cargo-cyclonedx = true
+# The generated release workflow is security-hardened by hand after generation.
+allow-dirty = ["ci"]
 # CI backends to support
 ci = "github"
 # The installers to generate for each app
@@ -27,3 +29,10 @@ github-attestations-phase = "host"
 github-attestations-filters = ["*"]
 # Whether to install an updater program
 install-updater = false
+
+# Resolve release actions to reviewed immutable commits during generation.
+[dist.github-action-commits]
+"actions/attest" = "1e69f48acb82d1966a394da916b4c1698aa569d6"
+"actions/checkout" = "d23441a48e516b6c34aea4fa41551a30e30af803"
+"actions/download-artifact" = "3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c"
+"actions/upload-artifact" = "043fb46d1a93c77aae656e7c1c64a875d1fc6a0a"

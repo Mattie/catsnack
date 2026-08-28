@@ -1,0 +1,93 @@
+import asyncio
+import sys
+from types import ModuleType, SimpleNamespace
+
+import pytest
+
+from catsnack import CatsnackFillingError
+from catsnack.chatsnack import render
+
+
+class FillingError(RuntimeError):
+    pass
+
+
+class FillingAuthorityError(FillingError):
+    pass
+
+
+class FillingLimitError(FillingError):
+    pass
+
+
+def fake_chatsnack(resolver):
+    module = ModuleType("chatsnack")
+    module.FillingError = FillingError
+    module.FillingAuthorityError = FillingAuthorityError
+    module.FillingLimitError = FillingLimitError
+    module.FillingLimits = lambda **values: values
+    module.resolve_fillings_a = resolver
+    return module
+
+
+def test_adapter_uses_explicit_values_without_importing_chatsnack(tmp_path, monkeypatch):
+    source = tmp_path / "source.md"
+    source.write_text("🐈{text.Voice}", encoding="utf-8")
+    monkeypatch.delitem(sys.modules, "chatsnack", raising=False)
+
+    result = asyncio.run(render(source, context={"text": {"Voice": "explicit"}}))
+
+    assert result == "explicit"
+    assert "chatsnack" not in sys.modules
+
+
+def test_adapter_passes_only_static_refs_and_merges_resolved_values(
+    tmp_path, monkeypatch
+):
+    source = tmp_path / "source.md"
+    source.write_text(
+        "🐈{text.Voice} 🐈{text[name] | default('none')}",
+        encoding="utf-8",
+    )
+    captured = {}
+
+    async def resolver(references, **kwargs):
+        captured["references"] = references
+        captured["kwargs"] = kwargs
+        return SimpleNamespace(context={"text": {"Voice": "catalog"}})
+
+    monkeypatch.setitem(sys.modules, "chatsnack", fake_chatsnack(resolver))
+
+    result = asyncio.run(render(source, name="Missing"))
+
+    assert result == "catalog none"
+    assert captured["references"] == ["text.Voice"]
+    assert captured["kwargs"]["allow_chat"] is False
+
+
+def test_adapter_translates_chat_authority_without_rendering(tmp_path, monkeypatch):
+    source = tmp_path / "source.md"
+    source.write_text("🐈{chat.Costly}", encoding="utf-8")
+
+    async def resolver(references, **kwargs):
+        raise FillingAuthorityError("chat filling authority is required for chat.Costly")
+
+    monkeypatch.setitem(sys.modules, "chatsnack", fake_chatsnack(resolver))
+
+    with pytest.raises(CatsnackFillingError) as caught:
+        asyncio.run(render(source))
+
+    assert caught.value.code == "E_FILLING_AUTH"
+    assert "chat.Costly" in caught.value.message
+
+
+def test_adapter_rejects_an_incompatible_chatsnack_version(tmp_path, monkeypatch):
+    source = tmp_path / "source.md"
+    source.write_text("🐈{text.Voice}", encoding="utf-8")
+    monkeypatch.setitem(sys.modules, "chatsnack", ModuleType("chatsnack"))
+
+    with pytest.raises(CatsnackFillingError) as caught:
+        asyncio.run(render(source))
+
+    assert caught.value.code == "E_FILLING_RESOLVE"
+    assert "does not provide the filling resolver API" in caught.value.message

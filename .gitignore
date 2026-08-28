@@ -1,3 +1,6 @@
 /target/
 *.tmp
-
+*.cdx.xml
+.env
+__pycache__/
+*.py[cod]
