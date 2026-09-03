@@ -1,6 +1,9 @@
 # Catsnack 0.1 architecture
 
-The native implementation separates authority, planning, and rendering.
+The native implementation is one Cargo package with a reusable `catsnack`
+library target and a `catsnack` binary target. The default `cli` feature builds
+the command; library-only consumers such as the Python extension disable it.
+Within that package, authority, planning, and rendering remain separate.
 
 1. The CLI validates options, opens entry and named directory capabilities, and composes one bounded JSON context.
 2. The planner reads each canonical source identity once, parses active Catsnack syntax, resolves includes beneath capabilities, detects cycles, gathers static references, and freezes the graph.
@@ -27,7 +30,7 @@ A frozen plan plus the same JSON context and limits has the same ordered result.
 
 ## Provenance-aware output path
 
-The core and Python `Rendered` value return flattened text and an ordered `RenderEvent` stream. Events carry node and parent IDs, event kind, source identity, byte span, include request/resolution where applicable, and emitted text. That boundary lets a future output sink preserve expansion provenance or emit separate Snackplatter items without reparsing flattened output.
+The library and Python `Rendered` value return flattened text and an ordered `RenderEvent` stream. Events carry node and parent IDs, event kind, source identity, byte span, include request/resolution where applicable, and emitted text. That boundary lets a future output sink preserve expansion provenance or emit separate Snackplatter items without reparsing flattened output.
 
 The 0.1 CLI emits only flattened text. Catsnack does not define a Snackplatter morsel schema, grouping policy, or publication protocol in this release.
 

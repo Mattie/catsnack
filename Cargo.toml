@@ -30,8 +30,3 @@ windows-sys = { version = "0.61.0", features = ["Win32_Storage_FileSystem"] }
 [profile.release]
 lto = "thin"
 strip = "symbols"
-
-# The profile that 'dist' will build with
-[profile.dist]
-inherits = "release"
-lto = "thin"

@@ -28,6 +28,62 @@ jobs:
         run: rustup show active-toolchain
       - name: Test locked workspace
         run: cargo test --workspace --locked
+      - name: Install merged command into an isolated root
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          install_root="$RUNNER_TEMP/catsnack-install"
+          cargo install --path crates/catsnack --locked --root "$install_root"
+          echo "$install_root/bin" >> "$GITHUB_PATH"
+      - name: Install merged command into an isolated root on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installRoot = Join-Path $env:RUNNER_TEMP 'catsnack-install'
+          cargo install --path crates/catsnack --locked --root $installRoot
+          Join-Path $installRoot 'bin' | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Smoke installed command
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          CATSNACK_INSTALL_SECRET: install-canary
+        run: |
+          set -euo pipefail
+          catsnack --version
+          actual="$(printf '%s' 'ordinary {{ braces }} and 🐈{name}' | catsnack - -D name=cat)"
+          test "$actual" = 'ordinary {{ braces }} and cat'
+          stdout="$RUNNER_TEMP/catsnack-denied.stdout"
+          stderr="$RUNNER_TEMP/catsnack-denied.stderr"
+          if printf '%s' '🐈{env.CATSNACK_INSTALL_SECRET}' | catsnack - >"$stdout" 2>"$stderr"; then
+            echo 'denied environment reference unexpectedly succeeded' >&2
+            exit 1
+          fi
+          test ! -s "$stdout"
+          grep -F '[E_ENV_DENIED]' "$stderr"
+          if grep -F 'install-canary' "$stderr"; then
+            echo 'denied environment value leaked' >&2
+            exit 1
+          fi
+      - name: Smoke installed command on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          CATSNACK_INSTALL_SECRET: install-canary
+        run: |
+          catsnack --version
+          if ($LASTEXITCODE -ne 0) { throw 'catsnack --version failed' }
+          $actual = 'ordinary {{ braces }} and 🐈{name}' | catsnack - -D name=cat
+          if ($LASTEXITCODE -ne 0 -or $actual -ne 'ordinary {{ braces }} and cat') {
+            throw "installed render smoke failed: $actual"
+          }
+          $stdout = Join-Path $env:RUNNER_TEMP 'catsnack-denied.stdout'
+          $stderr = Join-Path $env:RUNNER_TEMP 'catsnack-denied.stderr'
+          '🐈{env.CATSNACK_INSTALL_SECRET}' | catsnack - 1> $stdout 2> $stderr
+          if ($LASTEXITCODE -eq 0) { throw 'denied environment reference unexpectedly succeeded' }
+          if ((Get-Item -LiteralPath $stdout).Length -ne 0) { throw 'denied command wrote stdout' }
+          $diagnostic = Get-Content -Raw -LiteralPath $stderr
+          if (-not $diagnostic.Contains('[E_ENV_DENIED]')) { throw 'missing E_ENV_DENIED diagnostic' }
+          if ($diagnostic.Contains('install-canary')) { throw 'denied environment value leaked' }
 
   quality:
     runs-on: ubuntu-24.04
@@ -43,6 +99,66 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --workspace --no-deps --locked
+      - name: Check library-only feature boundary
+        run: cargo check -p catsnack --no-default-features --lib --locked
+      - name: Check CLI feature boundary
+        run: cargo check -p catsnack --all-features --bin catsnack --locked
+      - name: Verify packaged license copy
+        run: cmp LICENSE.md crates/catsnack/LICENSE.md
+
+  git-install:
+    name: GitHub source install
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Install exact pushed commit
+        env:
+          CATSNACK_GIT_REV: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          install_root="$RUNNER_TEMP/catsnack-git-install"
+          cargo install \
+            --git https://github.com/Mattie/catsnack.git \
+            --rev "$CATSNACK_GIT_REV" \
+            --locked \
+            --root "$install_root" \
+            catsnack
+          repeat="$(cargo install \
+            --git https://github.com/Mattie/catsnack.git \
+            --rev "$CATSNACK_GIT_REV" \
+            --locked \
+            --root "$install_root" \
+            catsnack 2>&1)"
+          grep -F 'already installed' <<<"$repeat"
+          cargo install \
+            --force \
+            --git https://github.com/Mattie/catsnack.git \
+            --rev "$CATSNACK_GIT_REV" \
+            --locked \
+            --root "$install_root" \
+            catsnack
+          echo "$install_root/bin" >> "$GITHUB_PATH"
+      - name: Invoke GitHub-installed command from a fresh step
+        env:
+          CATSNACK_INSTALL_SECRET: install-canary
+        run: |
+          set -euo pipefail
+          catsnack --version
+          actual="$(printf '%s' 'ordinary {{ braces }} and 🐈{name}' | catsnack - -D name=cat)"
+          test "$actual" = 'ordinary {{ braces }} and cat'
+          stdout="$RUNNER_TEMP/catsnack-git-denied.stdout"
+          stderr="$RUNNER_TEMP/catsnack-git-denied.stderr"
+          if printf '%s' '🐈{env.CATSNACK_INSTALL_SECRET}' | catsnack - >"$stdout" 2>"$stderr"; then
+            echo 'denied environment reference unexpectedly succeeded' >&2
+            exit 1
+          fi
+          test ! -s "$stdout"
+          grep -F '[E_ENV_DENIED]' "$stderr"
+          if grep -F 'install-canary' "$stderr"; then
+            echo 'denied environment value leaked' >&2
+            exit 1
+          fi
 
   python-wheel:
     name: Python wheel (${{ matrix.os }})

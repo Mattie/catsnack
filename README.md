@@ -7,9 +7,45 @@ Hello 🐈{name}
 🐈<partials/rules.md>
 ```
 
-```powershell
-cargo run --release -- .\prompt.md -D name=Mattie
-cargo run --release -- check .\prompt.md --data .\context.json
+## Install from GitHub
+
+Catsnack requires Rust 1.85 or newer and Cargo. Install Rust with
+[`rustup`](https://rustup.rs/) if `cargo --version` is unavailable. After this
+repository is available publicly at the URL below, install the current `main`
+branch:
+
+```console
+cargo install --git https://github.com/Mattie/catsnack.git --branch main --locked catsnack
+```
+
+Cargo places commands in `$CARGO_HOME/bin`, normally `~/.cargo/bin` on macOS
+and Linux or `%USERPROFILE%\.cargo\bin` on Windows. `rustup` normally adds that
+directory to `PATH`; open a fresh shell if the command is initially unavailable.
+
+```console
+catsnack --version
+catsnack mylog.log
+catsnack prompt.md -D name=Mattie -o rendered.md
+```
+
+While the version remains `0.1.0`, use `--force` to update an existing install
+from a newer `main` commit:
+
+```console
+cargo install --force --git https://github.com/Mattie/catsnack.git --branch main --locked catsnack
+```
+
+For a reproducible install, replace `<COMMIT>` with a full Git commit SHA:
+
+```console
+cargo install --git https://github.com/Mattie/catsnack.git --rev <COMMIT> --locked catsnack
+```
+
+## Quick start
+
+```console
+catsnack prompt.md -D name=Mattie
+catsnack check prompt.md --data context.json
 ```
 
 ## Syntax
@@ -43,8 +79,9 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 ```
 
-The optional Python package uses the same Rust core through a native ABI3
-extension:
+The optional Python package uses the same Rust library through a native ABI3
+extension. Its build disables the default `cli` feature, so CLI-only
+dependencies stay out of Python-only builds:
 
 ```python
 from catsnack import plan
@@ -68,12 +105,15 @@ and unresolved chat fillings require `allow_chat=True` for each invocation.
 
 The language-neutral byte corpus is in [`conformance/cases.json`](conformance/cases.json). Goal tests exercise the released command, Steer tests cover meaningful rules, and Unit tests stay close to parser mechanics.
 
-The core also records ordered render provenance for future output sinks while the 0.1 CLI emits one flattened byte stream. See [the architecture note](docs/architecture.md).
+The library also records ordered render provenance for future output sinks while the 0.1 CLI emits one flattened byte stream. See [the architecture note](docs/architecture.md).
 
 ## Status
 
-The 0.1 native core, CLI, Python binding, Chatsnack adapter, and agent skill are implemented and unreleased. Publication follows the [release-readiness gates](docs/release-readiness.md), including hosted cross-platform conformance and artifact verification.
+The 0.1 Rust library and CLI now share one unpublished Cargo package. The
+intended distribution path is compilation from the GitHub source tree;
+crates.io and native binary publication remain disabled. See the
+[Git installation readiness gates](docs/release-readiness.md).
 
 ## License
 
-Catsnack is licensed under the [MIT License](LICENSE-MIT). Third-party terms are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+Catsnack is licensed under the [MIT License](LICENSE.md). Third-party terms are listed in [THIRD_PARTY.md](THIRD_PARTY.md).

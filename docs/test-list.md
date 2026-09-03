@@ -9,8 +9,12 @@ Story: render collision-heavy UTF-8 documents from explicit values and recursive
 - `G3_AUTHORITY`: traversal, unapproved environment access, and in-place output fail without committed output or leaked values.
 - `G4_PYTHON_PARITY`: the native Python binding runs the shared byte corpus and preserves structured diagnostics and render events.
 - `G5_FILLING_AUTHORITY`: explicit values bypass lookup, recursive text is bounded, and transitive chat work is denied before source access unless granted.
+- `G6_GIT_INSTALL`: the merged package installs from an exact GitHub commit and its command renders successfully from a fresh process `PATH`.
 
-All three Goals are green on the development host. Hosted CI repeats the command-level suite on Linux, macOS, and Windows before release.
+G1 through G5 are green on the development host. G6 is green for isolated
+local and public-shaped Git installs; the real GitHub URL becomes the final
+gate after `main` is pushed. Hosted CI repeats command-level installation on
+Linux, macOS, and Windows.
 
 ## Steer rules
 
@@ -19,6 +23,7 @@ All three Goals are green on the development host. Hosted CI repeats the command
 - include planning is depth-first, cached, bounded, cycle-aware, and frozen before rendering;
 - capability roots authorize entry and include opens;
 - CLI context precedence, diagnostics, stdout, checking, and output commit match the public contract.
+- the library compiles without default features, while the binary requires the default `cli` feature;
 - Python import is side-effect free, context freezing rejects host values, and the optional adapter imports Chatsnack only for unresolved static fillings;
 - Chatsnack resolution uses stable first-reference scheduling, bounded concurrency, finite graph limits, opaque inserted values, and content-free failure messages.
 
@@ -35,4 +40,5 @@ All three Goals are green on the development host. Hosted CI repeats the command
 - inserted values are never reparsed;
 - frozen plan plus context renders identically;
 - output and every work counter stay within configured limits;
-- supported-platform capability fixtures never return an outside-root canary.
+- supported-platform capability fixtures never return an outside-root canary;
+- a Git installation pinned to one commit resolves only the checked-in locked dependency graph.
