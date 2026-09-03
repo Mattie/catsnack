@@ -15,7 +15,10 @@ Story: render collision-heavy UTF-8 documents from explicit values and recursive
 G1 through G5 and G7 are green on the development host. G6 is green for isolated
 local and public-shaped Git installs; the real GitHub URL becomes the final
 gate after `main` is pushed. Hosted CI repeats command-level installation on
-Linux, macOS, and Windows.
+Linux, macOS, and Windows. Chatsnack 0.8.1 is locally verified; its hosted
+real-resolver contract remains a release gate until that version is published.
+The current wheel legs keep the optional dependency absent and record the real
+integration as skipped.
 
 ## Steer rules
 
@@ -27,7 +30,9 @@ Linux, macOS, and Windows.
 - local telemetry covers normal parser and runtime exits, stays quiet when disabled or unavailable, preserves complete lines during rotation, and serializes concurrent writers;
 - the library compiles without default features, while the binary requires the default `cli` feature;
 - Python import is side-effect free, context freezing rejects host values, and the optional adapter imports Chatsnack only for unresolved static fillings;
-- Chatsnack resolution uses stable first-reference scheduling, bounded concurrency, finite graph limits, opaque inserted values, and content-free failure messages.
+- Chatsnack resolution reuses the main filling engine with fixed depth,
+  expansion, and Chat-filling bounds, opaque inserted values, and content-free
+  failure messages.
 
 ## Unit candidates
 

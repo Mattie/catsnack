@@ -27,7 +27,9 @@ boundary.
 unresolved static `text.Name` and `chat.Name` references to Chatsnack's public
 resolver, merges the returned primitive namespaces without overriding explicit
 values, and renders once. Imports are lazy and the adapter never reaches
-Chatsnack's private prompt-building methods.
+Chatsnack's private prompt-building methods. Chatsnack resolves each requested
+name through the same formatter and filling callbacks used by its normal Chat
+API.
 
 The scanner is Catsnack-owned. MiniJinja is confined to expression parsing and evaluation inside active value nodes. It starts from an empty environment and cannot see includes, files, process environment, clocks, randomness, loaders, templates, or network APIs.
 

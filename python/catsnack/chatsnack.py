@@ -24,8 +24,6 @@ async def render(
     root_dir=None,
     roots=None,
     limits: Mapping[str, int] | None = None,
-    filling_limits: Mapping[str, int] | Any | None = None,
-    filling_source: Any | None = None,
     **variables: Any,
 ) -> str:
     """Resolve marked fillings, freeze the context, and return flat text."""
@@ -38,8 +36,6 @@ async def render(
         root_dir=root_dir,
         roots=roots,
         limits=limits,
-        filling_limits=filling_limits,
-        filling_source=filling_source,
         **variables,
     )
     return rendered.text
@@ -54,8 +50,6 @@ async def render_result(
     root_dir=None,
     roots=None,
     limits: Mapping[str, int] | None = None,
-    filling_limits: Mapping[str, int] | Any | None = None,
-    filling_source: Any | None = None,
     **variables: Any,
 ) -> Rendered:
     """Return text plus provenance after one bounded filling phase."""
@@ -74,10 +68,8 @@ async def render_result(
             references,
             frozen_context,
             allow_chat=allow_chat,
-            filling_limits=filling_limits,
-            filling_source=filling_source,
         )
-        _merge_resolved_context(frozen_context, resolved.context)
+        _merge_resolved_context(frozen_context, resolved)
     return native_plan.render(frozen_context)
 
 
@@ -103,8 +95,6 @@ async def _resolve(
     context: Mapping[str, Any],
     *,
     allow_chat: bool,
-    filling_limits,
-    filling_source,
 ):
     try:
         chatsnack = importlib.import_module("chatsnack")
@@ -122,7 +112,6 @@ async def _resolve(
         "FillingAuthorityError",
         "FillingError",
         "FillingLimitError",
-        "FillingLimits",
         "resolve_fillings_a",
     )
     if any(not hasattr(chatsnack, name) for name in required_api):
@@ -138,26 +127,11 @@ async def _resolve(
             },
         )
 
-    if isinstance(filling_limits, Mapping):
-        try:
-            filling_limits = chatsnack.FillingLimits(**dict(filling_limits))
-        except (TypeError, ValueError):
-            raise CatsnackFillingError(
-                "E_FILLING_LIMIT",
-                "invalid Chatsnack filling limits",
-                {
-                    "code": "E_FILLING_LIMIT",
-                    "message": "invalid Chatsnack filling limits",
-                },
-            ) from None
-
     try:
         return await chatsnack.resolve_fillings_a(
             references,
             variables=context,
             allow_chat=allow_chat,
-            limits=filling_limits,
-            source=filling_source,
         )
     except chatsnack.FillingAuthorityError as error:
         _raise_filling_error("E_FILLING_AUTH", str(error))

@@ -1,4 +1,6 @@
 import asyncio
+from contextlib import contextmanager
+from importlib.metadata import version
 
 import pytest
 
@@ -7,30 +9,40 @@ from catsnack.chatsnack import render
 
 
 chatsnack = pytest.importorskip("chatsnack")
+version_parts = tuple(int(part) for part in version("chatsnack").split(".")[:3])
+if version_parts < (0, 8, 1):
+    pytest.skip("Chatsnack 0.8.1 or newer is required", allow_module_level=True)
+
+from chatsnack import Chat, Text  # noqa: E402
+from chatsnack.fillings import active_filling_stash  # noqa: E402
+from snapclass import Stash  # noqa: E402
 
 
-class LocalSource:
-    def __init__(self):
-        self.texts = {
-            "Voice": "Use {text.Tone}.",
-            "Tone": "short sentences",
-            "Escalate": "Ask {chat.Reviewer}",
-        }
-        self.chat_calls = []
+@contextmanager
+def use_filling_stash(path):
+    token = active_filling_stash.set(Stash(path))
+    try:
+        yield
+    finally:
+        active_filling_stash.reset(token)
 
-    def load_text(self, name):
-        return self.texts.get(name)
 
-    async def resolve_chat(self, name, variables):
-        self.chat_calls.append(name)
-        return "reviewed"
+def save_text(path, name, content):
+    Text(name=name, content=content).save(path / f"{name}.txt")
+
+
+def save_chat(path, name, content):
+    Chat(name=name).system(content).save(path / f"{name}.yml")
 
 
 def test_real_public_resolver_expands_recursive_text(tmp_path):
     source_path = tmp_path / "source.md"
     source_path.write_text("🐈{text.Voice}", encoding="utf-8")
+    save_text(tmp_path, "Voice", "Use {text.Tone}.")
+    save_text(tmp_path, "Tone", "short sentences")
 
-    result = asyncio.run(render(source_path, filling_source=LocalSource()))
+    with use_filling_stash(tmp_path):
+        result = asyncio.run(render(source_path))
 
     assert result == "Use short sentences."
 
@@ -42,26 +54,35 @@ def test_real_public_resolver_leaves_missing_names_for_core_default(tmp_path):
         encoding="utf-8",
     )
 
-    result = asyncio.run(render(source_path, filling_source=LocalSource()))
+    with use_filling_stash(tmp_path):
+        result = asyncio.run(render(source_path))
 
     assert result == "fallback"
 
 
-def test_real_public_resolver_enforces_transitive_chat_authority(tmp_path):
+def test_real_public_resolver_enforces_transitive_chat_authority(
+    tmp_path,
+    monkeypatch,
+):
     source_path = tmp_path / "source.md"
     source_path.write_text("🐈{text.Escalate}", encoding="utf-8")
-    source = LocalSource()
+    save_text(tmp_path, "Escalate", "Ask {chat.Reviewer}")
+    save_chat(tmp_path, "Reviewer", "review this")
+    chat_calls = []
 
-    with pytest.raises(CatsnackFillingError) as caught:
-        asyncio.run(render(source_path, filling_source=source))
+    async def fake_provider(self, **variables):
+        chat_calls.append(self.name)
+        return "reviewed"
 
-    assert caught.value.code == "E_FILLING_AUTH"
-    assert source.chat_calls == []
+    monkeypatch.setattr(Chat, "ask_a", fake_provider)
 
-    assert (
-        asyncio.run(
-            render(source_path, filling_source=source, allow_chat=True)
-        )
-        == "Ask reviewed"
-    )
-    assert source.chat_calls == ["Reviewer"]
+    with use_filling_stash(tmp_path):
+        with pytest.raises(CatsnackFillingError) as caught:
+            asyncio.run(render(source_path))
+
+        assert caught.value.code == "E_FILLING_AUTH"
+        assert chat_calls == []
+
+        assert asyncio.run(render(source_path, allow_chat=True)) == "Ask reviewed"
+
+    assert chat_calls == ["Reviewer"]

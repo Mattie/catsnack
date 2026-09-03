@@ -14,6 +14,8 @@
 
 All workspace packages use `publish = false`. Catsnack 0.1 does not publish a
 crate, native archive, installer, SBOM, attestation, or signed binary.
+Chatsnack 0.8.1 has been verified locally against the real adapter; hosted
+contract testing remains pending until that version is published.
 
 ## Local evidence
 
@@ -34,7 +36,9 @@ crate, native archive, installer, SBOM, attestation, or signed binary.
 3. Require the installed command to pass G6 plus the G1 rendering and G3
    authority companion smokes on supported hosted platforms.
 4. Require every Python wheel to pass installation and shared-corpus tests;
-   unavailable platform fixtures remain explicit recorded skips.
+   after Chatsnack 0.8.1 is published, the Ubuntu x64 leg must also install that
+   exact version and pass the real resolver contract, while unavailable platform
+   fixtures remain explicit recorded skips.
 5. Confirm the crate-local `LICENSE.md` is byte-identical to the repository
    license and the generated third-party notices match the locked graph.
 

@@ -1,6 +1,6 @@
 import asyncio
 import sys
-from types import ModuleType, SimpleNamespace
+from types import ModuleType
 
 import pytest
 
@@ -25,7 +25,6 @@ def fake_chatsnack(resolver):
     module.FillingError = FillingError
     module.FillingAuthorityError = FillingAuthorityError
     module.FillingLimitError = FillingLimitError
-    module.FillingLimits = lambda **values: values
     module.resolve_fillings_a = resolver
     return module
 
@@ -53,8 +52,11 @@ def test_adapter_passes_only_static_refs_and_merges_resolved_values(
 
     async def resolver(references, **kwargs):
         captured["references"] = references
-        captured["kwargs"] = kwargs
-        return SimpleNamespace(context={"text": {"Voice": "catalog"}})
+        captured["kwargs"] = {
+            **kwargs,
+            "variables": dict(kwargs["variables"]),
+        }
+        return {"text": {"Voice": "catalog"}}
 
     monkeypatch.setitem(sys.modules, "chatsnack", fake_chatsnack(resolver))
 
@@ -62,7 +64,40 @@ def test_adapter_passes_only_static_refs_and_merges_resolved_values(
 
     assert result == "catalog none"
     assert captured["references"] == ["text.Voice"]
-    assert captured["kwargs"]["allow_chat"] is False
+    assert captured["kwargs"] == {
+        "variables": {"name": "Missing"},
+        "allow_chat": False,
+    }
+
+
+def test_dynamic_readme_keeps_unmarked_braces_and_resolved_values_opaque(
+    tmp_path,
+    monkeypatch,
+):
+    source = tmp_path / "README.md"
+    source.write_bytes(
+        (
+            '# Skill\n{"type": "object"}\n'
+            "{{ jinja_name }}\n${{ github.expression }}\n"
+            "🐈{text.Dynamic}\n"
+        ).encode("utf-8")
+    )
+    captured = {}
+
+    async def resolver(references, **kwargs):
+        captured["references"] = references
+        return {"text": {"Dynamic": "generated 🐈{chat.NotRescanned}"}}
+
+    monkeypatch.setitem(sys.modules, "chatsnack", fake_chatsnack(resolver))
+
+    result = asyncio.run(render(source))
+
+    assert result == (
+        '# Skill\n{"type": "object"}\n'
+        "{{ jinja_name }}\n${{ github.expression }}\n"
+        "generated 🐈{chat.NotRescanned}\n"
+    )
+    assert captured["references"] == ["text.Dynamic"]
 
 
 def test_adapter_translates_chat_authority_without_rendering(tmp_path, monkeypatch):

@@ -41,10 +41,9 @@ through text, fails before source access unless that invocation sets
 before deterministic rendering begins.
 
 The filling resolver reports dependency references and chains without prompt
-or response content. Its defaults are 16 recursion levels, 256 filling nodes,
-16 chat calls, and four concurrent chat calls. The corresponding hard ceilings
-are 64, 4,096, 256, and 32. Already-started authorized chat calls can still
-incur cost if a sibling call later fails.
+or response content. Fixed invocation bounds allow 16 recursive filling levels,
+256 filling expansions, and 16 chat fillings. Already-started authorized chat
+calls can still incur cost if a sibling call later fails.
 
 ## Core limits
 
