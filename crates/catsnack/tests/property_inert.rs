@@ -1,6 +1,6 @@
 //! Broad guard for Catsnack's primary collision-avoidance invariant.
 
-use catsnack_core::{FileRoot, Limits, Planner, SyntaxProfile, render};
+use catsnack::{FileRoot, Limits, Planner, SyntaxProfile, render};
 use proptest::prelude::*;
 use serde_json::json;
 

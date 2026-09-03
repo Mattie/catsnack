@@ -1,7 +1,6 @@
 [workspace]
 members = [
-    "crates/catsnack-cli",
-    "crates/catsnack-core",
+    "crates/catsnack",
     "crates/catsnack-python",
 ]
 resolver = "3"

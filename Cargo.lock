@@ -162,10 +162,12 @@ version = "0.1.0"
 dependencies = [
  "assert_cmd",
  "base64",
- "catsnack-core",
+ "cap-std",
  "clap",
+ "minijinja",
  "pathdiff",
  "predicates",
+ "proptest",
  "same-file",
  "serde",
  "serde_json",
@@ -174,22 +176,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "catsnack-core"
-version = "0.1.0"
-dependencies = [
- "cap-std",
- "minijinja",
- "proptest",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
 name = "catsnack-python"
 version = "0.1.0"
 dependencies = [
- "catsnack-core",
+ "catsnack",
  "pyo3",
  "serde_json",
 ]

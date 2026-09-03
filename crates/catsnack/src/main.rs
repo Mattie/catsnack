@@ -1,4 +1,4 @@
-use catsnack_core::{
+use catsnack::{
     CatsnackError, DiagnosticCode, FileRoot, Limits, Planner, SyntaxProfile, render,
 };
 use clap::error::ErrorKind;
@@ -409,7 +409,7 @@ fn apply_definitions(
 }
 
 fn apply_environment(
-    plan: &catsnack_core::Plan,
+    plan: &catsnack::Plan,
     context: &mut Map<String, Value>,
     allowed: &[String],
 ) -> Result<(), CatsnackError> {

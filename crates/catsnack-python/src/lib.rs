@@ -1,4 +1,4 @@
-use catsnack_core::{CatsnackError, FileRoot, Limits, Plan, Planner, SyntaxProfile, render};
+use catsnack::{CatsnackError, FileRoot, Limits, Plan, Planner, SyntaxProfile, render};
 use pyo3::create_exception;
 use pyo3::exceptions::PyException;
 use pyo3::prelude::*;
