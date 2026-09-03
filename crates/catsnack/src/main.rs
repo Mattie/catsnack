@@ -1,13 +1,15 @@
-use catsnack::{
-    CatsnackError, DiagnosticCode, FileRoot, Limits, Planner, SyntaxProfile, render,
-};
+mod telemetry;
+
+use catsnack::{CatsnackError, DiagnosticCode, FileRoot, Limits, Planner, SyntaxProfile, render};
 use clap::error::ErrorKind;
 use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
 use serde_json::{Map, Value};
 use std::collections::HashSet;
+use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
 #[derive(Parser)]
 #[command(
@@ -130,15 +132,31 @@ enum DiagnosticFormat {
     Json,
 }
 
-fn main() {
-    let cli = Cli::parse();
+fn main() -> ExitCode {
+    let arguments: Vec<OsString> = std::env::args_os().collect();
+    let telemetry = telemetry::Session::start(&arguments);
+    let exit_code = run(arguments);
+    telemetry.finish(i32::from(exit_code));
+    ExitCode::from(exit_code)
+}
+
+fn run(arguments: Vec<OsString>) -> u8 {
+    let cli = match Cli::try_parse_from(arguments) {
+        Ok(cli) => cli,
+        Err(error) => {
+            let exit_code = clap_exit_code(&error);
+            let _ = error.print();
+            return exit_code;
+        }
+    };
     if cli.command.is_none() && cli.render.input.is_none() {
-        Cli::command()
-            .error(
-                ErrorKind::MissingRequiredArgument,
-                "the following required argument was not provided: <INPUT>",
-            )
-            .exit();
+        let error = Cli::command().error(
+            ErrorKind::MissingRequiredArgument,
+            "the following required argument was not provided: <INPUT>",
+        );
+        let exit_code = clap_exit_code(&error);
+        let _ = error.print();
+        return exit_code;
     }
     let format = cli
         .command
@@ -148,10 +166,17 @@ fn main() {
         })
         .unwrap_or(cli.render.common.diagnostic_format);
 
-    if let Err(error) = dispatch(cli) {
-        report_error(&error, format);
-        std::process::exit(1);
+    match dispatch(cli) {
+        Ok(()) => 0,
+        Err(error) => {
+            report_error(&error, format);
+            1
+        }
     }
+}
+
+fn clap_exit_code(error: &clap::Error) -> u8 {
+    u8::try_from(error.exit_code()).unwrap_or(1)
 }
 
 fn dispatch(cli: Cli) -> Result<(), CatsnackError> {

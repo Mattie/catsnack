@@ -1,6 +1,7 @@
 //! Goal G2_COLLISION: brace-heavy source remains inert without the active prefix.
 
-use assert_cmd::Command;
+mod support;
+
 use std::fs;
 
 #[test]
@@ -27,7 +28,7 @@ fn preserves_json_jinja_github_markdown_and_the_inactive_profile() {
     let entry = temp.path().join("entry.md");
     fs::write(&entry, source).expect("entry fixture");
 
-    let mut command = Command::cargo_bin("catsnack").expect("catsnack binary");
+    let (mut command, _home) = support::isolated_catsnack();
     command.arg(entry).arg("-D").arg("name=Mattie");
 
     command.assert().success().stdout(expected);

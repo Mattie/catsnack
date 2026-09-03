@@ -10,3 +10,4 @@
 - ABI3 Python planner/renderer with the shared conformance corpus.
 - Lazy optional Chatsnack adapter with explicit chat authority and bounded filling resolution.
 - Cross-platform native archives and Python-wheel release gates with checksums, SBOMs, notices, and attestations.
+- Opt-in local command telemetry now records full start/finish lifecycle lines in bounded rotating text logs configured through `~/.catsnack/config.toml`.

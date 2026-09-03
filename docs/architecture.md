@@ -5,10 +5,17 @@ library target and a `catsnack` binary target. The default `cli` feature builds
 the command; library-only consumers such as the Python extension disable it.
 Within that package, authority, planning, and rendering remain separate.
 
-1. The CLI validates options, opens entry and named directory capabilities, and composes one bounded JSON context.
-2. The planner reads each canonical source identity once, parses active Catsnack syntax, resolves includes beneath capabilities, detects cycles, gathers static references, and freezes the graph.
-3. The renderer evaluates scalar expressions against that immutable graph and context. It performs no source-file I/O and appends each event only after checking the output bound.
-4. The CLI commits successful output to stdout or replaces a destination through a same-directory temporary file.
+1. The CLI optionally starts a best-effort local telemetry session before argument parsing.
+2. The CLI validates options, opens entry and named directory capabilities, and composes one bounded JSON context.
+3. The planner reads each canonical source identity once, parses active Catsnack syntax, resolves includes beneath capabilities, detects cycles, gathers static references, and freezes the graph.
+4. The renderer evaluates scalar expressions against that immutable graph and context. It performs no source-file I/O and appends each event only after checking the output bound.
+5. The CLI commits successful output to stdout or replaces a destination through a same-directory temporary file, then records the normal process exit when telemetry is active.
+
+Local telemetry is confined to the binary target and its optional `cli`
+dependencies. It reads `~/.catsnack/config.toml`, writes versioned command
+lifecycle lines beneath `~/.catsnack/telemetry/`, and cannot change command
+output or status when configuration or logging fails. The library and Python
+extension do not initialize it. See [the reusable local CLI telemetry design](local-cli-telemetry.md).
 
 The Python extension exposes the same immutable `Plan`, its ordered static
 references, rendering, diagnostics, and provenance events. Its wrapper freezes

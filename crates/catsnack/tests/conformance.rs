@@ -1,6 +1,7 @@
 //! Shared byte-level conformance corpus runner for the native CLI.
 
-use assert_cmd::Command;
+mod support;
+
 use base64::Engine;
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -58,7 +59,7 @@ fn run_case(case: Case) {
     )
     .expect("context fixture");
 
-    let mut command = Command::cargo_bin("catsnack").expect("catsnack binary");
+    let (mut command, _home) = support::isolated_catsnack();
     command
         .arg(temp.path().join(&case.entry))
         .arg("--syntax")

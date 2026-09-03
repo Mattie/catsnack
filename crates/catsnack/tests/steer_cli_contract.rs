@@ -1,6 +1,7 @@
 //! Steer coverage for G1_RENDER_TREE and G3_AUTHORITY at the command boundary.
 
-use assert_cmd::Command;
+mod support;
+
 use predicates::prelude::*;
 use std::fs;
 
@@ -8,7 +9,7 @@ use std::fs;
 fn stdin_uses_only_the_explicit_root_for_relative_includes() {
     let temp = tempfile::tempdir().expect("temporary root");
     fs::write(temp.path().join("part.md"), "included 🐈{name}").expect("include fixture");
-    let mut command = Command::cargo_bin("catsnack").expect("catsnack binary");
+    let (mut command, _home) = support::isolated_catsnack();
     command
         .arg("-")
         .arg("--root-dir")
@@ -22,7 +23,7 @@ fn stdin_uses_only_the_explicit_root_for_relative_includes() {
 
 #[test]
 fn plain_stdin_needs_no_filesystem_root() {
-    let mut command = Command::cargo_bin("catsnack").expect("catsnack binary");
+    let (mut command, _home) = support::isolated_catsnack();
     command
         .arg("-")
         .arg("-D")
@@ -37,7 +38,7 @@ fn plain_stdin_needs_no_filesystem_root() {
 
 #[test]
 fn stdin_relative_include_without_a_root_fails_closed() {
-    let mut command = Command::cargo_bin("catsnack").expect("catsnack binary");
+    let (mut command, _home) = support::isolated_catsnack();
     command.arg("-").write_stdin("🐈<part.md>");
 
     command
@@ -50,7 +51,7 @@ fn stdin_relative_include_without_a_root_fails_closed() {
 
 #[test]
 fn missing_input_is_a_usage_error() {
-    let mut command = Command::cargo_bin("catsnack").expect("catsnack binary");
+    let (mut command, _home) = support::isolated_catsnack();
 
     command
         .assert()
@@ -72,7 +73,7 @@ fn ascii_profile_is_exclusive_and_named_roots_are_explicit() {
     )
     .expect("entry fixture");
     fs::write(skill_root.join("part.md"), "named").expect("named include");
-    let mut command = Command::cargo_bin("catsnack").expect("catsnack binary");
+    let (mut command, _home) = support::isolated_catsnack();
     command
         .arg(entry_root.join("entry.md"))
         .arg("--syntax")
@@ -91,7 +92,7 @@ fn check_is_silent_and_still_evaluates_values() {
     let entry = temp.path().join("entry.md");
     fs::write(&entry, "🐈{missing}").expect("entry fixture");
 
-    let mut command = Command::cargo_bin("catsnack").expect("catsnack binary");
+    let (mut command, _home) = support::isolated_catsnack();
     command.arg("check").arg(entry);
 
     command
@@ -109,7 +110,7 @@ fn successful_output_replaces_an_existing_file() {
     fs::write(&entry, "new 🐈{value}").expect("entry fixture");
     fs::write(&output, "old").expect("old output");
 
-    let mut command = Command::cargo_bin("catsnack").expect("catsnack binary");
+    let (mut command, _home) = support::isolated_catsnack();
     command
         .arg(entry)
         .arg("-D")
@@ -127,7 +128,7 @@ fn json_diagnostics_are_one_safe_object() {
     let entry = temp.path().join("entry.md");
     fs::write(&entry, "🐈{missing}").expect("entry fixture");
 
-    let mut command = Command::cargo_bin("catsnack").expect("catsnack binary");
+    let (mut command, _home) = support::isolated_catsnack();
     command.arg(entry).arg("--diagnostic-format").arg("json");
     let output = command.output().expect("command output");
 
@@ -151,7 +152,7 @@ fn direct_values_override_json_and_explicit_env_overrides_the_process() {
     )
     .expect("context");
 
-    let mut command = Command::cargo_bin("catsnack").expect("catsnack binary");
+    let (mut command, _home) = support::isolated_catsnack();
     command
         .arg(entry)
         .arg("--data")
@@ -175,7 +176,7 @@ fn an_allowed_absent_environment_value_can_use_default() {
     )
     .expect("entry");
 
-    let mut command = Command::cargo_bin("catsnack").expect("catsnack binary");
+    let (mut command, _home) = support::isolated_catsnack();
     command
         .arg(entry)
         .arg("--allow-env")
@@ -191,7 +192,7 @@ fn static_authority_checks_are_conservative_across_runtime_branches() {
     let entry = temp.path().join("entry.md");
     fs::write(&entry, "🐈{false and env.CATSNACK_BRANCH_SECRET}").expect("entry");
 
-    let mut command = Command::cargo_bin("catsnack").expect("catsnack binary");
+    let (mut command, _home) = support::isolated_catsnack();
     command.arg(entry);
 
     command

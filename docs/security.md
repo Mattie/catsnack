@@ -14,9 +14,23 @@ The context is one bounded JSON object. It cannot contain callables, host object
 
 Operators `+`, `*`, and `~` are denied outside string literals because they can amplify a bounded input into a much larger intermediate allocation. The output sink enforces its byte limit before appending each event.
 
+## Local telemetry
+
+The native command can read `~/.catsnack/config.toml` before parsing arguments.
+Telemetry remains disabled unless `[telemetry] mode = "full"` is present.
+When enabled, it records the executable argument vector, working directory,
+process metadata, timestamps, duration, and normal exit code in rotating local
+text logs. This includes secrets supplied directly on the command line.
+
+Telemetry writes are best effort and cannot change command output or exit
+status. Cooperating processes use an exclusive lock around rotation and each
+complete event line. Unix telemetry directories use mode `0700` and files use
+`0600`; Windows uses the user profile's inherited access-control list. The
+feature has no network transport. See [the local telemetry design](local-cli-telemetry.md).
+
 ## Environment and network
 
-The native command reads no process environment by default. `--allow-env NAME` copies only that name when present. Static `env.NAME` references without explicit context or a matching grant fail before evaluation and do not test whether the process contains the name. Dynamic indexing sees only the already composed `env` map.
+The rendering context reads no process environment by default. `--allow-env NAME` copies only that name when present. Static `env.NAME` references without explicit context or a matching grant fail before evaluation and do not test whether the process contains the name. Dynamic indexing sees only the already composed `env` map. The CLI's separate telemetry setup can consult the process's standard home-directory setting to locate `.catsnack`.
 
 The core, CLI, base Python module, and native extension have no network client
 or model integration. `catsnack.chatsnack` imports Chatsnack only when an active

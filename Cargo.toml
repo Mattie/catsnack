@@ -16,7 +16,10 @@ repository = "https://github.com/Mattie/catsnack"
 [workspace.dependencies]
 base64 = "0.22.1"
 cap-std = "=4.0.3"
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.5.47", features = ["derive"] }
+file-rotate = "0.8.0"
+fs2 = "0.4.3"
 minijinja = { version = "=2.24.0", default-features = false, features = ["builtins", "fuel", "serde"] }
 pathdiff = "0.2.3"
 proptest = "1.7.0"
@@ -25,6 +28,7 @@ same-file = "1.0.6"
 serde = { version = "1.0.219", features = ["derive"] }
 serde_json = "1.0.143"
 tempfile = "3.21.0"
+toml = "1.1.4"
 windows-sys = { version = "0.61.0", features = ["Win32_Storage_FileSystem"] }
 
 [profile.release]

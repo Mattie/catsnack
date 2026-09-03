@@ -1,6 +1,7 @@
 //! Goal G1_RENDER_TREE: the released command renders a real document tree.
 
-use assert_cmd::Command;
+mod support;
+
 use std::fs;
 
 #[test]
@@ -25,7 +26,7 @@ fn renders_values_defaults_and_recursive_includes_byte_for_byte() {
     )
     .expect("context fixture");
 
-    let mut command = Command::cargo_bin("catsnack").expect("catsnack binary");
+    let (mut command, _home) = support::isolated_catsnack();
     command
         .arg(temp.path().join("entry.md"))
         .arg("--data")

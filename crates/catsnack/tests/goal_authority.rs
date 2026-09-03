@@ -1,6 +1,7 @@
 //! Goal G3_AUTHORITY: ambient authority is denied and failed output is uncommitted.
 
-use assert_cmd::Command;
+mod support;
+
 use predicates::prelude::*;
 use std::fs;
 
@@ -13,7 +14,7 @@ fn traversal_outside_the_entry_root_is_rejected() {
     let entry = root.join("entry.md");
     fs::write(&entry, "🐈<../outside.md>").expect("entry fixture");
 
-    let mut command = Command::cargo_bin("catsnack").expect("catsnack binary");
+    let (mut command, _home) = support::isolated_catsnack();
     command.arg(entry);
 
     command
@@ -32,7 +33,7 @@ fn denied_environment_reference_leaves_existing_output_unchanged_and_secret_free
     fs::write(&entry, "Secret: 🐈{env.CATSNACK_TEST_SECRET}").expect("entry fixture");
     fs::write(&output, "previous output").expect("existing output");
 
-    let mut command = Command::cargo_bin("catsnack").expect("catsnack binary");
+    let (mut command, _home) = support::isolated_catsnack();
     command
         .arg(entry)
         .arg("-o")
@@ -59,7 +60,7 @@ fn output_hard_linked_to_a_source_is_rejected() {
     fs::write(&entry, "source").expect("entry fixture");
     fs::hard_link(&entry, &output).expect("hard-link fixture");
 
-    let mut command = Command::cargo_bin("catsnack").expect("catsnack binary");
+    let (mut command, _home) = support::isolated_catsnack();
     command.arg(&entry).arg("-o").arg(&output);
 
     command

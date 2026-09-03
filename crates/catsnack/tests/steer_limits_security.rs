@@ -1,8 +1,6 @@
 //! Steer coverage for bounded planning, root authority, and provenance.
 
-use catsnack::{
-    DiagnosticCode, FileRoot, Limits, Planner, RenderEventKind, SyntaxProfile, render,
-};
+use catsnack::{DiagnosticCode, FileRoot, Limits, Planner, RenderEventKind, SyntaxProfile, render};
 use serde_json::json;
 use std::fs;
 

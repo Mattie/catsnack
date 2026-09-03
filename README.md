@@ -71,6 +71,24 @@ catsnack .\prompt.md --root SKILLDIR=C:\approved\skill
 
 Process environment values are unavailable until individually granted with `--allow-env NAME`. The native core performs no network requests. Resource limits apply to sources, include expansion, expressions, context, and output. See [the security model](docs/security.md).
 
+## Local telemetry
+
+Catsnack can keep an opt-in local history of command invocations and their
+normal exit status. Create `~/.catsnack/config.toml` to enable full capture:
+
+```toml
+[telemetry]
+mode = "full"
+max_file_bytes = 5242880
+max_files = 5
+```
+
+Logs rotate under `~/.catsnack/telemetry/commands.log`. Full mode records every
+argument value and the working directory, so command-line secrets also appear
+in this local file. Telemetry is best effort, stays quiet when unavailable,
+and performs no network requests. See the [local telemetry design](docs/local-cli-telemetry.md)
+for the text format, privacy boundary, and retention behavior.
+
 ## Development
 
 ```powershell
