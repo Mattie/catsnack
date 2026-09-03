@@ -45,6 +45,7 @@ cargo install --git https://github.com/Mattie/catsnack.git --rev <COMMIT> --lock
 
 ```console
 catsnack prompt.md -D name=Mattie
+catsnack prompt.md --warn-missing
 catsnack check prompt.md --data context.json
 ```
 
@@ -52,14 +53,26 @@ catsnack check prompt.md --data context.json
 
 One profile is active for the entire invocation.
 
-| Profile | Value | Include | Literal opener |
-| --- | --- | --- | --- |
-| Unicode, default | `🐈{name}` | `🐈<part.md>` | `🐈🐈{name}` |
-| ASCII | `CAT{name}` | `CAT<part.md>` | `CATCAT{name}` |
+| Meaning | Unicode, default | ASCII |
+| --- | --- | --- |
+| Value | `🐈{name}` | `CAT{name}` |
+| Conditional | `🐈{#if enabled}` … `🐈{#endif}` | `CAT{#if enabled}` … `CAT{#endif}` |
+| Optional include | `🐈?<part.md>` | `CAT?<part.md>` |
+| Standard include | `🐈<part.md>` | `CAT<part.md>` |
+| Required include | `🐈!<part.md>` | `CAT!<part.md>` |
+| Line comment | `🐈// ignored` | `CAT// ignored` |
+| Block comment | `🐈/* ignored 🐈*/` | `CAT/* ignored CAT*/` |
+| Literal opener | `🐈🐈{name}` | `CATCAT{name}` |
+
+Conditional sections support ordered `#if`, `#elif`, optional `#else`, and matching `#endif` directives. The first MiniJinja-truthy arm renders. An undefined evaluated condition warns as `W_MISSING_ENTRY` and acts false; `default` can provide an explicit fallback.
 
 Ordinary `{name}`, `{{ name }}`, `{% if %}`, JSON objects, and the inactive Catsnack profile pass through unchanged. Included files inherit the selected profile. Inserted values are opaque and are never reparsed.
 
-Values use a restricted MiniJinja 2.24 expression environment with strict undefined behavior and the `default` filter. Catsnack 0.1 rejects `+`, `*`, and `~` outside string literals because those operators can amplify allocations before the output cap is checked. See [the language contract](docs/language.md) for exact behavior.
+An optional missing include is silent, a standard missing include is warning-capable, and a required missing include fails with `E_REQUIRED_INCLUDE`. Every conditional arm is planned before rendering, so includes and static references in an unselected arm still require their filesystem, environment, filling, or model authority.
+
+Missing standard includes and undefined evaluated expressions contribute no text and stay quiet during a normal render. Pass `-w` or `--warn-missing` to report selected-path warnings on stderr. The `check` command reports standard missing includes from every planned arm plus undefined expressions reached by rendering. The `default` filter still supplies its fallback before missing-value behavior applies.
+
+Values use a restricted MiniJinja 2.24 expression environment with strict undefined detection and the `default` filter. Catsnack 0.1 rejects `+`, `*`, and `~` outside string literals because those operators can amplify allocations before the output cap is checked. `-D enabled=false` supplies the truthy string `"false"`; use `--data` for typed booleans. See [the language contract](docs/language.md) for exact behavior.
 
 ## Authority
 
@@ -118,8 +131,9 @@ text = await render("prompt.md", task=task)
 ```
 
 Only statically discovered, cat-prefixed `text.Name` and `chat.Name`
-references enter that adapter. Explicit values win without a catalog lookup,
-and unresolved chat fillings require `allow_chat=True` for each invocation.
+references enter that adapter. Discovery covers every conditional arm, including
+arms that will not render. Explicit values win without a catalog lookup, and
+unresolved chat fillings require `allow_chat=True` for each invocation.
 Chatsnack expands those names through its normal filling engine.
 
 The language-neutral byte corpus is in [`conformance/cases.json`](conformance/cases.json). Goal tests exercise the released command, Steer tests cover meaningful rules, and Unit tests stay close to parser mechanics.

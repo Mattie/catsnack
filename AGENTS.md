@@ -11,7 +11,10 @@ Follow the applicable user and global agent instructions.
 - Planning freezes bytes and provenance before deterministic rendering.
 - Snackplatter morsels remain a future sink over render events; do not introduce a morsel schema here.
 
+## Concepts and decisions
+
+Before changing domain or language semantics, review `CONCEPTS.md` and the applicable records in `docs/adr/`. Update them when shared terminology or a durable tradeoff changes.
+
 ## Testing
 
 Start feature or bug work from one Goal and two nearby companion Goals. Drive meaningful rules with Steer tests and parser mechanics with Unit tests. Keep the shared base64 corpus language-neutral and assert exact bytes or stable diagnostic codes.
-

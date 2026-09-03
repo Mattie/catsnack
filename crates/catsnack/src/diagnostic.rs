@@ -2,8 +2,10 @@ use serde::Serialize;
 use std::fmt;
 
 /// Stable categories used by CLI and structured diagnostics.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize)]
 pub enum DiagnosticCode {
+    #[serde(rename = "W_MISSING_ENTRY")]
+    MissingEntry,
     #[serde(rename = "E_UTF8")]
     Utf8,
     #[serde(rename = "E_SYNTAX")]
@@ -16,6 +18,8 @@ pub enum DiagnosticCode {
     Root,
     #[serde(rename = "E_INCLUDE_IO")]
     IncludeIo,
+    #[serde(rename = "E_REQUIRED_INCLUDE")]
+    RequiredInclude,
     #[serde(rename = "E_CYCLE")]
     Cycle,
     #[serde(rename = "E_LIMIT_SOURCE_FILE")]
@@ -30,6 +34,10 @@ pub enum DiagnosticCode {
     LimitNamedRoots,
     #[serde(rename = "E_LIMIT_VALUE_NODES")]
     LimitValueNodes,
+    #[serde(rename = "E_LIMIT_CONDITIONAL_ARMS")]
+    LimitConditionalArms,
+    #[serde(rename = "E_LIMIT_CONDITIONAL_DEPTH")]
+    LimitConditionalDepth,
     #[serde(rename = "E_LIMIT_EXPRESSION_BYTES")]
     LimitExpressionBytes,
     #[serde(rename = "E_LIMIT_CONTEXT")]
@@ -54,12 +62,14 @@ impl DiagnosticCode {
     /// Return the stable wire spelling.
     pub const fn as_str(self) -> &'static str {
         match self {
+            Self::MissingEntry => "W_MISSING_ENTRY",
             Self::Utf8 => "E_UTF8",
             Self::Syntax => "E_SYNTAX",
             Self::Expression => "E_EXPR",
             Self::IncludePath => "E_INCLUDE_PATH",
             Self::Root => "E_ROOT",
             Self::IncludeIo => "E_INCLUDE_IO",
+            Self::RequiredInclude => "E_REQUIRED_INCLUDE",
             Self::Cycle => "E_CYCLE",
             Self::LimitSourceFile => "E_LIMIT_SOURCE_FILE",
             Self::LimitSourceTotal => "E_LIMIT_SOURCE_TOTAL",
@@ -67,6 +77,8 @@ impl DiagnosticCode {
             Self::LimitIncludeEdges => "E_LIMIT_INCLUDE_EDGES",
             Self::LimitNamedRoots => "E_LIMIT_NAMED_ROOTS",
             Self::LimitValueNodes => "E_LIMIT_VALUE_NODES",
+            Self::LimitConditionalArms => "E_LIMIT_CONDITIONAL_ARMS",
+            Self::LimitConditionalDepth => "E_LIMIT_CONDITIONAL_DEPTH",
             Self::LimitExpressionBytes => "E_LIMIT_EXPRESSION_BYTES",
             Self::LimitContext => "E_LIMIT_CONTEXT",
             Self::Context => "E_CONTEXT",
@@ -81,7 +93,7 @@ impl DiagnosticCode {
 }
 
 /// A source position in decoded, BOM-stripped UTF-8.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Serialize)]
 pub struct SourceLocation {
     pub path: String,
     pub line: usize,
@@ -90,7 +102,7 @@ pub struct SourceLocation {
 }
 
 /// One caller in an include chain.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Serialize)]
 pub struct IncludeFrame {
     pub path: String,
     pub line: usize,
@@ -98,7 +110,7 @@ pub struct IncludeFrame {
 }
 
 /// A Catsnack failure with safe, structured context.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Serialize)]
 pub struct CatsnackError {
     pub code: DiagnosticCode,
     pub message: String,

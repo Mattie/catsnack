@@ -9,5 +9,5 @@ mod syntax;
 pub use diagnostic::{CatsnackError, DiagnosticCode, IncludeFrame, SourceLocation};
 pub use limits::Limits;
 pub use plan::{FileRoot, Plan, Planner, Reference};
-pub use render::{RenderEvent, RenderEventKind, Rendered, render};
-pub use syntax::{SourceSpan, SyntaxProfile};
+pub use render::{ConditionalSelection, RenderEvent, RenderEventKind, Rendered, render};
+pub use syntax::{IncludePolicy, SourceSpan, SyntaxProfile};

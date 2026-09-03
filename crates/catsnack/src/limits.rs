@@ -8,6 +8,8 @@ pub const MAX_INCLUDE_DEPTH: usize = 256;
 pub const MAX_INCLUDE_EDGES: usize = 65_536;
 pub const MAX_NAMED_ROOTS: usize = 256;
 pub const MAX_VALUE_NODES: usize = 65_536;
+pub const MAX_CONDITIONAL_ARMS: usize = 65_536;
+pub const MAX_CONDITIONAL_DEPTH: usize = 256;
 pub const MAX_EXPRESSION_BYTES: usize = 1024 * 1024;
 pub const MAX_EXPRESSION_FUEL: u64 = 10_000_000;
 pub const MAX_EXPRESSION_RECURSION: usize = 256;
@@ -23,6 +25,8 @@ pub struct Limits {
     pub include_edges: usize,
     pub named_roots: usize,
     pub value_nodes: usize,
+    pub conditional_arms: usize,
+    pub conditional_depth: usize,
     pub expression_bytes: usize,
     pub expression_fuel: u64,
     pub expression_recursion: usize,
@@ -39,6 +43,8 @@ impl Default for Limits {
             include_edges: 1_024,
             named_roots: 32,
             value_nodes: 4_096,
+            conditional_arms: 4_096,
+            conditional_depth: 64,
             expression_bytes: 8 * 1024,
             expression_fuel: 10_000,
             expression_recursion: 64,
@@ -66,6 +72,16 @@ impl Limits {
         validate_usize("named_roots", self.named_roots, MAX_NAMED_ROOTS)?;
         validate_usize("value_nodes", self.value_nodes, MAX_VALUE_NODES)?;
         validate_usize(
+            "conditional_arms",
+            self.conditional_arms,
+            MAX_CONDITIONAL_ARMS,
+        )?;
+        validate_usize(
+            "conditional_depth",
+            self.conditional_depth,
+            MAX_CONDITIONAL_DEPTH,
+        )?;
+        validate_usize(
             "expression_bytes",
             self.expression_bytes,
             MAX_EXPRESSION_BYTES,
@@ -89,6 +105,25 @@ impl Limits {
             MAX_EXPANDED_OUTPUT_BYTES,
         )?;
         Ok(())
+    }
+}
+
+pub(crate) fn checked_increment(
+    current: usize,
+    limit: usize,
+    code: DiagnosticCode,
+    label: &str,
+) -> Result<usize, CatsnackError> {
+    let next = current
+        .checked_add(1)
+        .ok_or_else(|| CatsnackError::new(code, format!("{label} counter overflowed")))?;
+    if next > limit {
+        Err(CatsnackError::new(
+            code,
+            format!("{label} exceed the limit of {limit}"),
+        ))
+    } else {
+        Ok(next)
     }
 }
 
@@ -149,6 +184,8 @@ mod tests {
             include_edges: MAX_INCLUDE_EDGES,
             named_roots: MAX_NAMED_ROOTS,
             value_nodes: MAX_VALUE_NODES,
+            conditional_arms: MAX_CONDITIONAL_ARMS,
+            conditional_depth: MAX_CONDITIONAL_DEPTH,
             expression_bytes: MAX_EXPRESSION_BYTES,
             expression_fuel: MAX_EXPRESSION_FUEL,
             expression_recursion: MAX_EXPRESSION_RECURSION,
@@ -181,6 +218,14 @@ mod tests {
             },
             Limits {
                 value_nodes: MAX_VALUE_NODES + 1,
+                ..Limits::default()
+            },
+            Limits {
+                conditional_arms: MAX_CONDITIONAL_ARMS + 1,
+                ..Limits::default()
+            },
+            Limits {
+                conditional_depth: MAX_CONDITIONAL_DEPTH + 1,
                 ..Limits::default()
             },
             Limits {

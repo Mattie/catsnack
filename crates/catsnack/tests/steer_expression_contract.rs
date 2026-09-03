@@ -17,10 +17,12 @@ fn default_distinguishes_undefined_from_falsey_values() {
 }
 
 #[test]
-fn a_missing_dotted_root_stays_strict_before_leaf_default() {
-    let error = render_text("🐈{missing.child | default(\"fallback\")}", json!({}))
-        .expect_err("missing root must fail");
-    assert_eq!(error.code, DiagnosticCode::Undefined);
+fn a_missing_dotted_root_emits_nothing_before_leaf_default() {
+    assert_eq!(
+        render_text("🐈{missing.child | default(\"fallback\")}", json!({}))
+            .expect("missing root is omitted"),
+        ""
+    );
 }
 
 #[test]

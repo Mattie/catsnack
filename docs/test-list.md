@@ -1,6 +1,6 @@
 # Catsnack 0.1 test list
 
-Story: render collision-heavy UTF-8 documents from explicit values and recursive, capability-rooted includes while ordinary braces stay inert.
+Story: render collision-heavy UTF-8 documents from explicit values, conditional source sections, comments, and recursive capability-rooted includes while ordinary braces stay inert.
 
 ## Goal set
 
@@ -11,8 +11,9 @@ Story: render collision-heavy UTF-8 documents from explicit values and recursive
 - `G5_FILLING_AUTHORITY`: explicit values bypass lookup, recursive text is bounded, and transitive chat work is denied before source access unless granted.
 - `G6_GIT_INSTALL`: the merged package installs from an exact GitHub commit and its command renders successfully from a fresh process `PATH`.
 - `G7_LOCAL_TELEMETRY`: an opted-in native command records a full local start/finish lifecycle while retaining bounded text logs.
+- `G8_CONDITIONAL_SOURCE`: the native CLI renders nested conditionals, include policies, and comments byte-for-byte.
 
-G1 through G5 and G7 are green on the development host. G6 is green for isolated
+G1 through G5, G7, and G8 are green on the development host. G6 is green for isolated
 local and public-shaped Git installs; the real GitHub URL becomes the final
 gate after `main` is pushed. Hosted CI repeats command-level installation on
 Linux, macOS, and Windows. Chatsnack 0.8.1 is locally verified; its hosted
@@ -22,9 +23,12 @@ integration as skipped.
 
 ## Steer rules
 
-- scanner handles Unicode/ASCII profiles, maximal prefix runs, nested delimiters, and value opacity;
+- scanner handles Unicode/ASCII profiles, maximal prefix runs, nested delimiters, non-nesting comments, structural directives, and value opacity;
 - expression environment exposes only strict JSON-like values plus `default`;
-- include planning is depth-first, cached, bounded, cycle-aware, and frozen before rendering;
+- conditional rendering uses MiniJinja truthiness, first-match selection, selected-path warnings, and typed provenance;
+- include planning covers every conditional arm, is depth-first, cached, bounded, cycle-aware, and frozen before rendering;
+- conditional limits guard both per-source AST construction and the expanded include graph;
+- optional, standard, and required include policies vary only genuine missing-source behavior;
 - capability roots authorize entry and include opens;
 - CLI context precedence, diagnostics, stdout, checking, and output commit match the public contract.
 - local telemetry covers normal parser and runtime exits, stays quiet when disabled or unavailable, preserves complete lines during rotation, and serializes concurrent writers;
@@ -37,6 +41,7 @@ integration as skipped.
 ## Unit candidates
 
 - delimiter state transitions;
+- conditional stack transitions, arm/depth counters, and comment closer escaping;
 - include-spec parsing and root selection;
 - scalar formatting;
 - checked counters and stable source locations.
@@ -48,6 +53,6 @@ integration as skipped.
 - inserted values are never reparsed;
 - frozen plan plus context renders identically;
 - output and every work counter stay within configured limits;
-- supported-platform capability fixtures never return an outside-root canary;
+- supported-platform capability fixtures never return an outside-root canary.
 - a Git installation pinned to one commit resolves only the checked-in locked dependency graph.
 - command tests never consult or mutate the developer's real telemetry profile.

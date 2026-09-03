@@ -1,0 +1,61 @@
+# Catsnack
+
+Catsnack is the domain of assembling bounded UTF-8 text from explicit source relationships and values while preserving the origin of rendered output.
+
+## Source and expansion
+
+**Source**:
+UTF-8 text that Catsnack parses for markers under the active syntax profile. An entry and every successfully included file are sources; inserted values are not.
+_Avoid_: Template
+
+**Entry source**:
+The source where one Catsnack plan begins. A file entry uses its parent directory as the default capability root; an in-memory entry needs an explicit root for relative includes.
+_Avoid_: Root file
+
+**Include**:
+A source reference declared inside another source. Its contents join the source tree and are parsed under the same syntax profile.
+_Avoid_: Import, inserted file
+
+**Include policy**:
+The requirement attached to an include site that determines whether an absent source is silently omitted, warned about, or required.
+_Avoid_: File mode, include type
+
+**Conditional section**:
+A source region whose ordered arms determine which source text contributes to a rendered result. Every arm remains part of the plan even when it is not selected.
+_Avoid_: Template block, lazy branch
+
+**Inserted value**:
+A scalar result taken from the render context and emitted as opaque text. Markers inside it never become source syntax.
+_Avoid_: Include value, template fragment
+
+**Syntax profile**:
+The one marker family active for an entry source and its entire include tree. Catsnack defines Unicode and ASCII profiles; the inactive profile remains literal text.
+_Avoid_: Per-file syntax, delimiter mode
+
+## Planning and output
+
+**Render context**:
+The bounded JSON-like object used to evaluate value expressions.
+_Avoid_: Context when the distinction from model context matters
+
+**Model context**:
+The input visible to a model, which may contain Catsnack output along with material from the surrounding harness. It is outside the Catsnack core.
+_Avoid_: Render context
+
+**Plan**:
+An immutable source graph with fixed source bytes, identities, include relationships, static references, syntax profile, and limits.
+_Avoid_: Template, cache
+
+**Rendered result**:
+The flattened text, ordered render events, and non-fatal warnings produced from one plan and render context.
+_Avoid_: Output when provenance or warnings matter
+
+**Render event**:
+One ordered piece of rendered output together with its source provenance and relationship to the surrounding expansion.
+_Avoid_: Morsel
+
+## Authority
+
+**Capability root**:
+An approved directory boundary within which Catsnack may resolve and read sources. Entry and named roots grant filesystem authority independently of render-context and environment authority.
+_Avoid_: Search path, include path

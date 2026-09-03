@@ -1,4 +1,5 @@
-use crate::syntax::{ParsedNode, location, parse_source};
+use crate::limits::checked_increment;
+use crate::syntax::{IncludePolicy, ParsedNode, location, parse_source};
 use crate::{
     CatsnackError, DiagnosticCode, IncludeFrame, Limits, SourceLocation, SourceSpan, SyntaxProfile,
 };
@@ -94,9 +95,22 @@ pub(crate) enum PlanNodeKind {
     },
     Include {
         request: String,
-        resolved_path: String,
-        child: Box<PlannedSource>,
+        policy: IncludePolicy,
+        resolved_path: Option<String>,
+        child: Option<Box<PlannedSource>>,
+        warning: Option<CatsnackError>,
     },
+    Conditional {
+        arms: Vec<PlannedConditionalArm>,
+        else_nodes: Option<Vec<PlanNode>>,
+    },
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct PlannedConditionalArm {
+    pub(crate) expression: String,
+    pub(crate) span: SourceSpan,
+    pub(crate) nodes: Vec<PlanNode>,
 }
 
 #[derive(Clone, Debug)]
@@ -114,7 +128,7 @@ pub(crate) struct PlannedSource {
     pub(crate) nodes: Vec<PlanNode>,
 }
 
-/// One statically discovered value reference in deterministic source order.
+/// One statically discovered expression reference across all planned arms.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Reference {
     pub name: String,
@@ -128,15 +142,22 @@ pub struct Plan {
     pub(crate) limits: Limits,
     references: Vec<Reference>,
     source_paths: Vec<PathBuf>,
+    warnings: Vec<CatsnackError>,
 }
 
 impl Plan {
+    /// Return static references from every conditional arm in source order.
     pub fn required_references(&self) -> &[Reference] {
         &self.references
     }
 
     pub fn source_paths(&self) -> &[PathBuf] {
         &self.source_paths
+    }
+
+    /// Return standard missing-include warnings from the entire frozen graph.
+    pub fn warnings(&self) -> &[CatsnackError] {
+        &self.warnings
     }
 }
 
@@ -150,9 +171,11 @@ pub struct Planner {
     references: Vec<Reference>,
     seen_references: HashSet<String>,
     source_paths: Vec<PathBuf>,
+    warnings: Vec<CatsnackError>,
     unique_source_bytes: usize,
     include_edges: usize,
     value_nodes: usize,
+    conditional_arms: usize,
     next_node_id: u64,
 }
 
@@ -220,20 +243,30 @@ impl Planner {
             references: Vec::new(),
             seen_references: HashSet::new(),
             source_paths: Vec::new(),
+            warnings: Vec::new(),
             unique_source_bytes: 0,
             include_edges: 0,
             value_nodes: 0,
+            conditional_arms: 0,
             next_node_id: 1,
         })
     }
 
     pub fn plan(mut self, entry_relative: impl AsRef<Path>) -> Result<Plan, CatsnackError> {
-        let root = self.build_source(ENTRY_ROOT_ID, entry_relative.as_ref(), 1, None, &[])?;
+        let root = self
+            .build_source(ENTRY_ROOT_ID, entry_relative.as_ref(), 1, None, &[], 0)
+            .map_err(|mut error| {
+                if error.code == DiagnosticCode::MissingEntry {
+                    error.code = DiagnosticCode::IncludePath;
+                }
+                error
+            })?;
         Ok(Plan {
             root,
             limits: self.limits,
             references: self.references,
             source_paths: self.source_paths,
+            warnings: self.warnings,
         })
     }
 
@@ -268,7 +301,14 @@ impl Planner {
             )
             .at(location("<stdin>", valid_text, valid_text.len()))
         })?;
-        let parsed = parse_source(text, "<stdin>", self.profile, self.limits.expression_bytes)?;
+        let parsed = parse_source(
+            text,
+            "<stdin>",
+            self.profile,
+            self.limits.expression_bytes,
+            self.limits.conditional_arms,
+            self.limits.conditional_depth,
+        )?;
         let source = Arc::new(Source {
             identity: SourceIdentity {
                 root_id: "__VIRTUAL_STDIN__".to_owned(),
@@ -280,13 +320,14 @@ impl Planner {
             parsed: Arc::new(parsed),
         });
         self.active.insert(source.identity.clone());
-        let root = self.build_loaded_source(&source, 1, None, &[])?;
+        let root = self.build_loaded_source(&source, 1, None, &[], 0)?;
         self.active.remove(&source.identity);
         Ok(Plan {
             root,
             limits: self.limits,
             references: self.references,
             source_paths: self.source_paths,
+            warnings: self.warnings,
         })
     }
 
@@ -297,6 +338,7 @@ impl Planner {
         depth: usize,
         parent_id: Option<u64>,
         include_stack: &[IncludeFrame],
+        conditional_depth: usize,
     ) -> Result<PlannedSource, CatsnackError> {
         if depth > self.limits.include_depth {
             return Err(CatsnackError::new(
@@ -321,7 +363,8 @@ impl Planner {
             .with_include_stack(include_stack.to_vec()));
         }
 
-        let result = self.build_loaded_source(&source, depth, parent_id, include_stack);
+        let result =
+            self.build_loaded_source(&source, depth, parent_id, include_stack, conditional_depth);
         self.active.remove(&source.identity);
         result
     }
@@ -332,9 +375,33 @@ impl Planner {
         depth: usize,
         parent_id: Option<u64>,
         include_stack: &[IncludeFrame],
+        conditional_depth: usize,
     ) -> Result<PlannedSource, CatsnackError> {
-        let mut planned_nodes = Vec::with_capacity(source.parsed.len());
-        for parsed in source.parsed.iter() {
+        let nodes = self.build_nodes(
+            source,
+            source.parsed.as_slice(),
+            depth,
+            parent_id,
+            include_stack,
+            conditional_depth,
+        )?;
+        Ok(PlannedSource {
+            source: source.clone(),
+            nodes,
+        })
+    }
+
+    fn build_nodes(
+        &mut self,
+        source: &Arc<Source>,
+        parsed_nodes: &[ParsedNode],
+        include_depth: usize,
+        parent_id: Option<u64>,
+        include_stack: &[IncludeFrame],
+        conditional_depth: usize,
+    ) -> Result<Vec<PlanNode>, CatsnackError> {
+        let mut planned_nodes = Vec::with_capacity(parsed_nodes.len());
+        for parsed in parsed_nodes {
             let id = self.allocate_node_id()?;
             let (span, kind) = match parsed {
                 ParsedNode::Literal { text, span } => (*span, PlanNodeKind::Literal(text.clone())),
@@ -355,14 +422,7 @@ impl Planner {
                             .at(location(&source.display_path, &source.text, span.start))
                             .with_include_stack(include_stack.to_vec())
                     })?;
-                    for reference in references {
-                        if self.seen_references.insert(reference.clone()) {
-                            self.references.push(Reference {
-                                name: reference.clone(),
-                                source: location(&source.display_path, &source.text, span.start),
-                            });
-                        }
-                    }
+                    self.record_references(references, source, *span);
                     (
                         *span,
                         PlanNodeKind::Value {
@@ -370,7 +430,7 @@ impl Planner {
                         },
                     )
                 }
-                ParsedNode::Include { spec, span } => {
+                ParsedNode::Include { spec, policy, span } => {
                     self.include_edges = checked_increment(
                         self.include_edges,
                         self.limits.include_edges,
@@ -386,24 +446,134 @@ impl Planner {
                     let frame_location = location(&source.display_path, &source.text, span.start);
                     let mut child_stack = include_stack.to_vec();
                     child_stack.push(IncludeFrame {
-                        path: frame_location.path,
+                        path: frame_location.path.clone(),
                         line: frame_location.line,
                         column: frame_location.column,
                     });
                     let child = self.build_source(
                         &target_root,
                         &target_path,
-                        depth + 1,
+                        include_depth + 1,
                         Some(id),
                         &child_stack,
-                    )?;
-                    let resolved_path = child.source.display_path.clone();
+                        conditional_depth,
+                    );
+                    let (resolved_path, child, warning) = match child {
+                        Ok(child) => (
+                            Some(child.source.display_path.clone()),
+                            Some(Box::new(child)),
+                            None,
+                        ),
+                        Err(error) if error.code == DiagnosticCode::MissingEntry => match policy {
+                            IncludePolicy::Optional => (None, None, None),
+                            IncludePolicy::Standard => {
+                                let warning =
+                                    CatsnackError::new(DiagnosticCode::MissingEntry, error.message)
+                                        .at(frame_location)
+                                        .with_include_stack(include_stack.to_vec());
+                                self.warnings.push(warning.clone());
+                                (None, None, Some(warning))
+                            }
+                            IncludePolicy::Required => {
+                                return Err(CatsnackError::new(
+                                    DiagnosticCode::RequiredInclude,
+                                    error.message,
+                                )
+                                .at(frame_location)
+                                .with_include_stack(include_stack.to_vec()));
+                            }
+                        },
+                        Err(error) => return Err(error),
+                    };
                     (
                         *span,
                         PlanNodeKind::Include {
                             request: spec.clone(),
+                            policy: *policy,
                             resolved_path,
-                            child: Box::new(child),
+                            child,
+                            warning,
+                        },
+                    )
+                }
+                ParsedNode::Conditional {
+                    arms,
+                    else_arm,
+                    span,
+                } => {
+                    // Parsing protects one source while this depth follows the
+                    // expanded graph through includes in every planned arm.
+                    let next_depth = conditional_depth + 1;
+                    if next_depth > self.limits.conditional_depth {
+                        return Err(CatsnackError::new(
+                            DiagnosticCode::LimitConditionalDepth,
+                            format!(
+                                "conditional depth {next_depth} exceeds the limit of {}",
+                                self.limits.conditional_depth
+                            ),
+                        )
+                        .at(location(&source.display_path, &source.text, span.start))
+                        .with_include_stack(include_stack.to_vec()));
+                    }
+                    let mut planned_arms = Vec::with_capacity(arms.len());
+                    for arm in arms {
+                        self.conditional_arms = checked_increment(
+                            self.conditional_arms,
+                            self.limits.conditional_arms,
+                            DiagnosticCode::LimitConditionalArms,
+                            "conditional arms",
+                        )
+                        .map_err(|error| {
+                            error
+                                .at(location(&source.display_path, &source.text, arm.span.start))
+                                .with_include_stack(include_stack.to_vec())
+                        })?;
+                        self.record_references(&arm.references, source, arm.span);
+                        planned_arms.push(PlannedConditionalArm {
+                            expression: arm.expression.clone(),
+                            span: arm.span,
+                            nodes: self.build_nodes(
+                                source,
+                                &arm.body,
+                                include_depth,
+                                Some(id),
+                                include_stack,
+                                next_depth,
+                            )?,
+                        });
+                    }
+                    let else_nodes = if let Some(else_arm) = else_arm {
+                        self.conditional_arms = checked_increment(
+                            self.conditional_arms,
+                            self.limits.conditional_arms,
+                            DiagnosticCode::LimitConditionalArms,
+                            "conditional arms",
+                        )
+                        .map_err(|error| {
+                            error
+                                .at(location(
+                                    &source.display_path,
+                                    &source.text,
+                                    else_arm.span.start,
+                                ))
+                                .with_include_stack(include_stack.to_vec())
+                        })?;
+                        Some(self.build_nodes(
+                            source,
+                            &else_arm.body,
+                            include_depth,
+                            Some(id),
+                            include_stack,
+                            next_depth,
+                        )?)
+                    } else {
+                        None
+                    };
+                    (
+                        *span,
+                        PlanNodeKind::Conditional {
+                            arms: planned_arms,
+                            else_nodes,
                         },
                     )
                 }
@@ -416,10 +586,18 @@ impl Planner {
                 kind,
             });
         }
-        Ok(PlannedSource {
-            source: source.clone(),
-            nodes: planned_nodes,
-        })
+        Ok(planned_nodes)
+    }
+
+    fn record_references(&mut self, references: &[String], source: &Arc<Source>, span: SourceSpan) {
+        for reference in references {
+            if self.seen_references.insert(reference.clone()) {
+                self.references.push(Reference {
+                    name: reference.clone(),
+                    source: location(&source.display_path, &source.text, span.start),
+                });
+            }
+        }
     }
 
     fn load_source(
@@ -434,10 +612,17 @@ impl Planner {
             )
         })?;
         let canonical = root.dir.canonicalize(requested).map_err(|error| {
-            CatsnackError::new(
-                DiagnosticCode::IncludePath,
-                format!("cannot resolve '{}': {error}", requested.display()),
-            )
+            if error.kind() == std::io::ErrorKind::NotFound {
+                CatsnackError::new(
+                    DiagnosticCode::MissingEntry,
+                    format!("missing entry '{}'", requested.display()),
+                )
+            } else {
+                CatsnackError::new(
+                    DiagnosticCode::IncludePath,
+                    format!("cannot resolve '{}': {error}", requested.display()),
+                )
+            }
         })?;
         let identity = SourceIdentity {
             root_id: root_id.to_owned(),
@@ -450,10 +635,17 @@ impl Planner {
         let display_path = root.display_path(&canonical);
         let ambient_path = root.ambient_path.join(&canonical);
         let mut file = root.dir.open(&canonical).map_err(|error| {
-            CatsnackError::new(
-                DiagnosticCode::IncludeIo,
-                format!("cannot open '{display_path}': {error}"),
-            )
+            if error.kind() == std::io::ErrorKind::NotFound {
+                CatsnackError::new(
+                    DiagnosticCode::MissingEntry,
+                    format!("missing entry '{}'", requested.display()),
+                )
+            } else {
+                CatsnackError::new(
+                    DiagnosticCode::IncludeIo,
+                    format!("cannot open '{display_path}': {error}"),
+                )
+            }
         })?;
         let read_limit = self.limits.source_bytes_per_file.saturating_add(1);
         let mut bytes = Vec::with_capacity(read_limit.min(64 * 1024));
@@ -509,6 +701,8 @@ impl Planner {
             &display_path,
             self.profile,
             self.limits.expression_bytes,
+            self.limits.conditional_arms,
+            self.limits.conditional_depth,
         )?;
         let source = Arc::new(Source {
             identity: identity.clone(),
@@ -580,25 +774,6 @@ fn parse_named_root(spec: &str) -> Option<(&str, &str)> {
     }
 }
 
-fn checked_increment(
-    current: usize,
-    limit: usize,
-    code: DiagnosticCode,
-    label: &str,
-) -> Result<usize, CatsnackError> {
-    let next = current
-        .checked_add(1)
-        .ok_or_else(|| CatsnackError::new(code, format!("{label} counter overflowed")))?;
-    if next > limit {
-        Err(CatsnackError::new(
-            code,
-            format!("{label} exceed the limit of {limit}"),
-        ))
-    } else {
-        Ok(next)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -630,7 +805,34 @@ mod tests {
         assert!(matches!(
             &plan.root.nodes[1].kind,
             PlanNodeKind::Include { child, .. }
-                if matches!(&child.nodes[0].kind, PlanNodeKind::Value { expression } if expression == "name")
+                if matches!(child.as_deref(), Some(child)
+                    if matches!(&child.nodes[0].kind, PlanNodeKind::Value { expression } if expression == "name"))
+        ));
+    }
+
+    #[test]
+    fn planner_records_missing_includes_as_empty_nodes() {
+        let temp = tempfile::tempdir().expect("temporary root");
+        fs::write(temp.path().join("entry.md"), "A🐈<missing.md>Z").expect("entry");
+        let root = FileRoot::entry(temp.path()).expect("entry root");
+        let plan = Planner::new(root, [], SyntaxProfile::Unicode, Limits::default())
+            .expect("planner")
+            .plan("entry.md")
+            .expect("plan");
+
+        assert_eq!(plan.warnings().len(), 1);
+        assert_eq!(plan.warnings()[0].code, DiagnosticCode::MissingEntry);
+        assert_eq!(
+            plan.warnings()[0].source.as_ref().expect("source").column,
+            2
+        );
+        assert!(matches!(
+            &plan.root.nodes[1].kind,
+            PlanNodeKind::Include {
+                resolved_path: None,
+                child: None,
+                ..
+            }
         ));
     }
 }

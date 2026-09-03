@@ -100,6 +100,46 @@ def test_dynamic_readme_keeps_unmarked_braces_and_resolved_values_opaque(
     assert captured["references"] == ["text.Dynamic"]
 
 
+def test_adapter_resolves_static_fillings_from_every_conditional_arm(
+    tmp_path, monkeypatch
+):
+    source = tmp_path / "source.md"
+    source.write_text(
+        (
+            "🐈{#if enabled}🐈{text.Selected}"
+            "🐈{#else}🐈{chat.Unselected}"
+            "🐈{#endif}"
+        ),
+        encoding="utf-8",
+    )
+    captured = {}
+
+    async def resolver(references, **kwargs):
+        captured["references"] = references
+        return {
+            "text": {"Selected": "selected"},
+            "chat": {"Unselected": "unselected"},
+        }
+
+    monkeypatch.setitem(sys.modules, "chatsnack", fake_chatsnack(resolver))
+
+    result = asyncio.run(render(source, enabled=True))
+
+    assert result == "selected"
+    assert captured["references"] == ["text.Selected", "chat.Unselected"]
+
+
+def test_comments_request_no_filling_authority(tmp_path, monkeypatch):
+    source = tmp_path / "source.md"
+    source.write_text("🐈/*🐈{chat.Costly}🐈*/safe", encoding="utf-8")
+    monkeypatch.delitem(sys.modules, "chatsnack", raising=False)
+
+    result = asyncio.run(render(source))
+
+    assert result == "safe"
+    assert "chatsnack" not in sys.modules
+
+
 def test_adapter_translates_chat_authority_without_rendering(tmp_path, monkeypatch):
     source = tmp_path / "source.md"
     source.write_text("🐈{chat.Costly}", encoding="utf-8")

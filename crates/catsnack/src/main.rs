@@ -15,7 +15,7 @@ use std::process::ExitCode;
 #[command(
     name = "catsnack",
     version,
-    about = "Expand rare-prefix values and capability-rooted includes"
+    about = "Assemble cat-prefixed values, conditional sections, and capability-rooted includes"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -79,9 +79,13 @@ struct CommonArgs {
     #[arg(long, value_name = "NAME", action = clap::ArgAction::Append)]
     allow_env: Vec<String>,
 
-    /// Choose human stderr or one JSON diagnostic object.
+    /// Choose human stderr or one JSON object per diagnostic.
     #[arg(long, value_enum, default_value_t = DiagnosticFormat::Human)]
     diagnostic_format: DiagnosticFormat,
+
+    /// Warn when a missing include or undefined value is omitted.
+    #[arg(short = 'w', long)]
+    warn_missing: bool,
 
     #[command(flatten)]
     limits: LimitArgs,
@@ -99,6 +103,10 @@ struct LimitArgs {
     max_include_edges: Option<usize>,
     #[arg(long)]
     max_value_nodes: Option<usize>,
+    #[arg(long)]
+    max_conditional_arms: Option<usize>,
+    #[arg(long)]
+    max_conditional_depth: Option<usize>,
     #[arg(long)]
     max_expression_bytes: Option<usize>,
     #[arg(long)]
@@ -197,6 +205,8 @@ fn execute(
     output: Option<PathBuf>,
     check: bool,
 ) -> Result<(), CatsnackError> {
+    let report_missing = check || common.warn_missing;
+    let diagnostic_format = common.diagnostic_format;
     let limits = common.limits.apply(Limits::default())?;
     let current_dir = std::env::current_dir().map_err(|error| {
         CatsnackError::new(
@@ -257,6 +267,9 @@ fn execute(
     let rendered = render(&plan, &Value::Object(context))?;
 
     if check {
+        let warnings =
+            deduplicated_warnings(plan.warnings().iter().chain(rendered.warnings.iter()));
+        report_warnings(&warnings, diagnostic_format);
         return Ok(());
     }
     if let Some(destination) = output {
@@ -272,6 +285,9 @@ fn execute(
                     format!("cannot write stdout: {error}"),
                 )
             })?;
+    }
+    if report_missing {
+        report_warnings(&rendered.warnings, diagnostic_format);
     }
     Ok(())
 }
@@ -314,6 +330,12 @@ impl LimitArgs {
         }
         if let Some(value) = self.max_value_nodes {
             limits.value_nodes = positive(value, "max-value-nodes")?;
+        }
+        if let Some(value) = self.max_conditional_arms {
+            limits.conditional_arms = positive(value, "max-conditional-arms")?;
+        }
+        if let Some(value) = self.max_conditional_depth {
+            limits.conditional_depth = positive(value, "max-conditional-depth")?;
         }
         if let Some(value) = self.max_expression_bytes {
             limits.expression_bytes = positive(value, "max-expression-bytes")?;
@@ -610,4 +632,23 @@ fn report_error(error: &CatsnackError, format: DiagnosticFormat) {
             Err(_) => eprintln!("[E_OUTPUT_IO] cannot serialize diagnostic"),
         },
     }
+}
+
+fn report_warnings(warnings: &[CatsnackError], format: DiagnosticFormat) {
+    for warning in warnings {
+        report_error(warning, format);
+    }
+}
+
+fn deduplicated_warnings<'a>(
+    warnings: impl IntoIterator<Item = &'a CatsnackError>,
+) -> Vec<CatsnackError> {
+    let mut seen = HashSet::new();
+    let mut deduplicated = Vec::new();
+    for warning in warnings {
+        if seen.insert(warning.clone()) {
+            deduplicated.push(warning.clone());
+        }
+    }
+    deduplicated
 }

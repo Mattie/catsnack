@@ -27,6 +27,28 @@ def test_plan_exposes_static_references_before_rendering():
     )
 
 
+def test_conditional_and_include_events_preserve_typed_provenance(tmp_path):
+    source = (
+        "🐈{#if primary}one"
+        "🐈{#elif backup}two🐈?<missing.md>"
+        "🐈{#else}three"
+        "🐈{#endif}"
+    )
+
+    rendered = catsnack.plan_text(source, root_dir=tmp_path).render(
+        {"primary": False, "backup": True}
+    )
+
+    assert rendered.text == "two"
+    conditional, literal, include = rendered.events
+    assert conditional["kind"] == "conditional"
+    assert conditional["conditional_selection"] == {"kind": "elif", "index": 0}
+    assert conditional["request"] == "backup"
+    assert literal["parent_id"] == conditional["node_id"]
+    assert include["include_policy"] == "optional"
+    assert include["parent_id"] == conditional["node_id"]
+
+
 def test_relative_include_requires_an_explicit_root(tmp_path):
     (tmp_path / "child.md").write_text("child", encoding="utf-8")
 
@@ -45,6 +67,11 @@ def test_relative_include_requires_an_explicit_root(tmp_path):
 def test_hard_limit_ceiling_is_enforced_at_the_library_boundary():
     with pytest.raises(catsnack.CatsnackError) as caught:
         catsnack.plan_text("plain", limits={"include_depth": 257})
+
+    assert caught.value.code == "E_CONTEXT"
+
+    with pytest.raises(catsnack.CatsnackError) as caught:
+        catsnack.plan_text("plain", limits={"conditional_depth": 257})
 
     assert caught.value.code == "E_CONTEXT"
 

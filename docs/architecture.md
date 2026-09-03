@@ -7,8 +7,8 @@ Within that package, authority, planning, and rendering remain separate.
 
 1. The CLI optionally starts a best-effort local telemetry session before argument parsing.
 2. The CLI validates options, opens entry and named directory capabilities, and composes one bounded JSON context.
-3. The planner reads each canonical source identity once, parses active Catsnack syntax, resolves includes beneath capabilities, detects cycles, gathers static references, and freezes the graph.
-4. The renderer evaluates scalar expressions against that immutable graph and context. It performs no source-file I/O and appends each event only after checking the output bound.
+3. The planner reads each canonical source identity once, removes lexical comments, builds structural conditional nodes, resolves includes beneath capabilities from every arm, detects cycles, gathers all static references, and freezes the graph.
+4. The renderer evaluates conditions and scalar values against that immutable graph and context. It selects the first truthy conditional arm, performs no source-file I/O, and appends each event only after checking the output bound.
 5. The CLI commits successful output to stdout or replaces a destination through a same-directory temporary file, then records the normal process exit when telemetry is active.
 
 Local telemetry is confined to the binary target and its optional `cli`
@@ -23,15 +23,15 @@ only portable JSON-like values and rejects cycles, non-string keys, non-finite
 numbers, out-of-range integers, and host objects before crossing the native
 boundary.
 
-`catsnack.chatsnack` is a thin optional adapter. It plans first, sends only
-unresolved static `text.Name` and `chat.Name` references to Chatsnack's public
-resolver, merges the returned primitive namespaces without overriding explicit
-values, and renders once. Imports are lazy and the adapter never reaches
-Chatsnack's private prompt-building methods. Chatsnack resolves each requested
-name through the same formatter and filling callbacks used by its normal Chat
-API.
+`catsnack.chatsnack` is a thin optional adapter. It plans first, sends unresolved
+static `text.Name` and `chat.Name` references from every conditional arm to
+Chatsnack's public resolver, merges the returned primitive namespaces without
+overriding explicit values, and renders once. Imports are lazy and the adapter
+never reaches Chatsnack's private prompt-building methods. Chatsnack resolves
+each requested name through the same formatter and filling callbacks used by
+its normal Chat API.
 
-The scanner is Catsnack-owned. MiniJinja is confined to expression parsing and evaluation inside active value nodes. It starts from an empty environment and cannot see includes, files, process environment, clocks, randomness, loaders, templates, or network APIs.
+The scanner and conditional structure are Catsnack-owned. MiniJinja is confined to expression parsing and evaluation inside active value and condition nodes. It starts from an empty environment and cannot see includes, files, process environment, clocks, randomness, loaders, templates, or network APIs.
 
 ## Determinism boundary
 
@@ -39,7 +39,7 @@ A frozen plan plus the same JSON context and limits has the same ordered result.
 
 ## Provenance-aware output path
 
-The library and Python `Rendered` value return flattened text and an ordered `RenderEvent` stream. Events carry node and parent IDs, event kind, source identity, byte span, include request/resolution where applicable, and emitted text. That boundary lets a future output sink preserve expansion provenance or emit separate Snackplatter items without reparsing flattened output.
+The core and Python `Rendered` value return flattened text and an ordered `RenderEvent` stream. Events carry node and parent IDs, event kind, source identity, byte span, request/resolution where applicable, and emitted text. Include events expose optional, standard, or required policy. A zero-text conditional event records `if`, zero-based `elif`, `else`, or no selection before the selected child events; its request is the selected condition expression when one exists. Comments and unselected-arm nodes emit no events. That boundary lets a future output sink preserve expansion provenance or emit separate Snackplatter items without reparsing flattened output.
 
 The 0.1 CLI emits only flattened text. Catsnack does not define a Snackplatter morsel schema, grouping policy, or publication protocol in this release.
 

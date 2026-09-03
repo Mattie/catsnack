@@ -146,6 +146,8 @@ fn parse_limits(limits_json: Option<&str>) -> PyResult<Limits> {
             "include_edges" => limits.include_edges = to_usize(&name, integer)?,
             "named_roots" => limits.named_roots = to_usize(&name, integer)?,
             "value_nodes" => limits.value_nodes = to_usize(&name, integer)?,
+            "conditional_arms" => limits.conditional_arms = to_usize(&name, integer)?,
+            "conditional_depth" => limits.conditional_depth = to_usize(&name, integer)?,
             "expression_bytes" => limits.expression_bytes = to_usize(&name, integer)?,
             "expression_fuel" => limits.expression_fuel = integer,
             "expression_recursion" => limits.expression_recursion = to_usize(&name, integer)?,

@@ -76,6 +76,68 @@ fn source_and_output_limits_fail_before_crossing_the_boundary() {
 }
 
 #[test]
+fn conditional_arm_and_expanded_depth_limits_fail_during_planning() {
+    let temp = tempfile::tempdir().expect("temporary root");
+    fs::write(
+        temp.path().join("entry.md"),
+        "🐈{#if first}one🐈{#else}two🐈{#endif}",
+    )
+    .expect("arm fixture");
+    let arm_limits = Limits {
+        conditional_arms: 1,
+        ..Limits::default()
+    };
+    let error = planner(temp.path(), arm_limits)
+        .plan("entry.md")
+        .expect_err("second arm must exceed the limit");
+    assert_eq!(error.code, DiagnosticCode::LimitConditionalArms);
+
+    fs::write(
+        temp.path().join("entry.md"),
+        "🐈{#if true}🐈<child.md>🐈{#endif}",
+    )
+    .expect("entry depth fixture");
+    fs::write(temp.path().join("child.md"), "🐈{#if true}child🐈{#endif}")
+        .expect("child depth fixture");
+    let depth_limits = Limits {
+        conditional_depth: 1,
+        ..Limits::default()
+    };
+    let error = planner(temp.path(), depth_limits)
+        .plan("entry.md")
+        .expect_err("expanded conditional depth must include child sources");
+    assert_eq!(error.code, DiagnosticCode::LimitConditionalDepth);
+}
+
+#[test]
+fn conditional_arm_limit_is_cumulative_across_included_sources() {
+    let temp = tempfile::tempdir().expect("temporary root");
+    fs::write(
+        temp.path().join("entry.md"),
+        "🐈{#if true}🐈<child.md>🐈{#endif}",
+    )
+    .expect("entry fixture");
+    let child = "🐈{#if false}if🐈{#else}else🐈{#endif}";
+    fs::write(temp.path().join("child.md"), child).expect("child fixture");
+    let limits = Limits {
+        conditional_arms: 2,
+        ..Limits::default()
+    };
+
+    let error = planner(temp.path(), limits)
+        .plan("entry.md")
+        .expect_err("the child else arm crosses the expanded limit");
+
+    assert_eq!(error.code, DiagnosticCode::LimitConditionalArms);
+    let source = error.source.expect("overflowing arm location");
+    assert!(source.path.ends_with("child.md"));
+    assert_eq!(source.byte_offset, child.find("🐈{#else}").unwrap());
+    assert_eq!((source.line, source.column), (1, 15));
+    assert_eq!(error.include_stack.len(), 1);
+    assert!(error.include_stack[0].path.ends_with("entry.md"));
+}
+
+#[test]
 fn invalid_utf8_reports_the_first_invalid_byte() {
     let temp = tempfile::tempdir().expect("temporary root");
     fs::write(temp.path().join("entry.md"), [b'a', b'\n', 0xFF]).expect("entry");

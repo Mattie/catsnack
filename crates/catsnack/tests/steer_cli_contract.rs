@@ -61,6 +61,22 @@ fn missing_input_is_a_usage_error() {
 }
 
 #[test]
+fn missing_top_level_entry_remains_an_error() {
+    let temp = tempfile::tempdir().expect("temporary root");
+    let missing = temp.path().join("missing.md");
+
+    let (mut command, _home) = support::isolated_catsnack();
+    command.arg(missing);
+
+    command
+        .assert()
+        .failure()
+        .code(1)
+        .stdout("")
+        .stderr(predicate::str::contains("[E_INCLUDE_PATH]"));
+}
+
+#[test]
 fn ascii_profile_is_exclusive_and_named_roots_are_explicit() {
     let temp = tempfile::tempdir().expect("temporary workspace");
     let entry_root = temp.path().join("entry");
@@ -87,7 +103,7 @@ fn ascii_profile_is_exclusive_and_named_roots_are_explicit() {
 }
 
 #[test]
-fn check_is_silent_and_still_evaluates_values() {
+fn check_reports_missing_values_as_warnings() {
     let temp = tempfile::tempdir().expect("temporary root");
     let entry = temp.path().join("entry.md");
     fs::write(&entry, "🐈{missing}").expect("entry fixture");
@@ -97,9 +113,174 @@ fn check_is_silent_and_still_evaluates_values() {
 
     command
         .assert()
+        .success()
+        .stdout("")
+        .stderr(predicate::str::contains("[W_MISSING_ENTRY]"));
+}
+
+#[test]
+fn warn_missing_reports_omitted_entries_without_failing_render() {
+    let temp = tempfile::tempdir().expect("temporary root");
+    let entry = temp.path().join("entry.md");
+    fs::write(&entry, "before🐈<missing.md>🐈{missing_value}after").expect("entry fixture");
+
+    let (mut command, _home) = support::isolated_catsnack();
+    command.arg(&entry).arg("--warn-missing");
+
+    command
+        .assert()
+        .success()
+        .stdout("beforeafter")
+        .stderr(predicate::str::contains("[W_MISSING_ENTRY]").count(2))
+        .stderr(predicate::str::contains("missing.md"));
+}
+
+#[test]
+fn check_reports_missing_entries_as_warnings() {
+    let temp = tempfile::tempdir().expect("temporary root");
+    let entry = temp.path().join("entry.md");
+    fs::write(&entry, "🐈<missing.md>").expect("entry fixture");
+
+    let (mut command, _home) = support::isolated_catsnack();
+    command.arg("check").arg(&entry);
+
+    command
+        .assert()
+        .success()
+        .stdout("")
+        .stderr(predicate::str::contains("[W_MISSING_ENTRY]"))
+        .stderr(predicate::str::contains("missing.md"));
+}
+
+#[test]
+fn check_reports_standard_missing_includes_from_every_planned_arm_once() {
+    let temp = tempfile::tempdir().expect("temporary root");
+    let entry = temp.path().join("entry.md");
+    fs::write(
+        &entry,
+        concat!(
+            "🐈{#if true}🐈<missing-selected.md>selected",
+            "🐈{#else}🐈<missing-unselected.md>🐈{missing_unselected_value}",
+            "🐈{#endif}",
+        ),
+    )
+    .expect("entry fixture");
+
+    let (mut command, _home) = support::isolated_catsnack();
+    command.arg("check").arg(entry);
+
+    command
+        .assert()
+        .success()
+        .stdout("")
+        .stderr(predicate::str::contains("missing-selected.md").count(1))
+        .stderr(predicate::str::contains("missing-unselected.md").count(1))
+        .stderr(predicate::str::contains("missing_unselected_value").not());
+}
+
+#[test]
+fn check_orders_plan_warnings_before_render_warnings_and_deduplicates() {
+    let temp = tempfile::tempdir().expect("temporary root");
+    let entry = temp.path().join("entry.md");
+    let source = concat!(
+        "🐈<missing-first.md>",
+        "🐈{#if missing_condition}not selected",
+        "🐈{#else}🐈<missing-second.md>selected",
+        "🐈{#endif}",
+    );
+    fs::write(&entry, source).expect("entry fixture");
+
+    let (mut command, _home) = support::isolated_catsnack();
+    command
+        .arg("check")
+        .arg(entry)
+        .arg("--diagnostic-format")
+        .arg("json");
+
+    let output = command.assert().success().stdout("").get_output().clone();
+    let stderr = std::str::from_utf8(&output.stderr).expect("UTF-8 diagnostics");
+    let diagnostics: Vec<serde_json::Value> = stderr
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("one JSON diagnostic per line"))
+        .collect();
+
+    assert_eq!(diagnostics.len(), 3);
+    assert!(
+        diagnostics[0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("missing-first.md")
+    );
+    assert!(
+        diagnostics[1]["message"]
+            .as_str()
+            .unwrap()
+            .contains("missing-second.md")
+    );
+    assert_eq!(
+        diagnostics[2]["message"],
+        "condition evaluated to an undefined value"
+    );
+    assert_eq!(diagnostics[0]["code"], "W_MISSING_ENTRY");
+    assert_eq!(diagnostics[1]["code"], "W_MISSING_ENTRY");
+    assert_eq!(diagnostics[2]["code"], "W_MISSING_ENTRY");
+}
+
+#[test]
+fn warn_missing_reports_only_selected_standard_includes() {
+    let temp = tempfile::tempdir().expect("temporary root");
+    let entry = temp.path().join("entry.md");
+    fs::write(
+        &entry,
+        concat!(
+            "🐈{#if true}",
+            "🐈?<missing-optional.md>🐈<missing-selected.md>selected",
+            "🐈{#else}🐈<missing-unselected.md>",
+            "🐈{#endif}",
+        ),
+    )
+    .expect("entry fixture");
+
+    let (mut command, _home) = support::isolated_catsnack();
+    command.arg(entry).arg("--warn-missing");
+
+    command
+        .assert()
+        .success()
+        .stdout("selected")
+        .stderr(predicate::str::contains("missing-selected.md").count(1))
+        .stderr(predicate::str::contains("missing-optional.md").not())
+        .stderr(predicate::str::contains("missing-unselected.md").not());
+}
+
+#[test]
+fn cli_exposes_conditional_arm_and_depth_limits() {
+    let temp = tempfile::tempdir().expect("temporary root");
+    let entry = temp.path().join("entry.md");
+    fs::write(&entry, "🐈{#if first}one🐈{#else}two🐈{#endif}").expect("arm fixture");
+
+    let (mut arm_command, _home) = support::isolated_catsnack();
+    arm_command
+        .arg(&entry)
+        .arg("--max-conditional-arms")
+        .arg("1");
+    arm_command
+        .assert()
         .failure()
         .stdout("")
-        .stderr(predicate::str::contains("[E_UNDEFINED]"));
+        .stderr(predicate::str::contains("[E_LIMIT_CONDITIONAL_ARMS]"));
+
+    fs::write(&entry, "🐈{#if true}🐈{#if true}nested🐈{#endif}🐈{#endif}").expect("depth fixture");
+    let (mut depth_command, _home) = support::isolated_catsnack();
+    depth_command
+        .arg(entry)
+        .arg("--max-conditional-depth")
+        .arg("1");
+    depth_command
+        .assert()
+        .failure()
+        .stdout("")
+        .stderr(predicate::str::contains("[E_LIMIT_CONDITIONAL_DEPTH]"));
 }
 
 #[test]
@@ -126,7 +307,7 @@ fn successful_output_replaces_an_existing_file() {
 fn json_diagnostics_are_one_safe_object() {
     let temp = tempfile::tempdir().expect("temporary root");
     let entry = temp.path().join("entry.md");
-    fs::write(&entry, "🐈{missing}").expect("entry fixture");
+    fs::write(&entry, "🐈{value + value}").expect("entry fixture");
 
     let (mut command, _home) = support::isolated_catsnack();
     command.arg(entry).arg("--diagnostic-format").arg("json");
@@ -136,7 +317,7 @@ fn json_diagnostics_are_one_safe_object() {
     assert!(output.stdout.is_empty());
     let diagnostic: serde_json::Value =
         serde_json::from_slice(&output.stderr).expect("JSON diagnostic");
-    assert_eq!(diagnostic["code"], "E_UNDEFINED");
+    assert_eq!(diagnostic["code"], "E_EXPR");
     assert_eq!(diagnostic["source"]["line"], 1);
 }
 

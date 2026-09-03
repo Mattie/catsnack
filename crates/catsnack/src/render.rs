@@ -1,6 +1,6 @@
 use crate::plan::{PlanNodeKind, PlannedSource};
 use crate::syntax::{expression_environment, location};
-use crate::{CatsnackError, DiagnosticCode, Plan, SourceSpan};
+use crate::{CatsnackError, DiagnosticCode, IncludePolicy, Plan, SourceSpan};
 use minijinja::ErrorKind;
 use minijinja::value::{Value, ValueKind};
 use serde::Serialize;
@@ -13,6 +13,17 @@ pub enum RenderEventKind {
     EscapedLiteral,
     Value,
     Include,
+    Conditional,
+}
+
+/// The arm selected by one rendered conditional section.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ConditionalSelection {
+    If,
+    Elif { index: usize },
+    Else,
+    None,
 }
 
 /// An ordered render event with enough provenance for future output sinks.
@@ -29,14 +40,19 @@ pub struct RenderEvent {
     pub request: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resolved_source: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub include_policy: Option<IncludePolicy>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conditional_selection: Option<ConditionalSelection>,
     pub text: String,
 }
 
-/// Flattened text plus the ordered provenance stream that produced it.
+/// Flattened text, ordered provenance, and selected-path render warnings.
 #[derive(Clone, Debug)]
 pub struct Rendered {
     pub text: String,
     pub events: Vec<RenderEvent>,
+    pub warnings: Vec<CatsnackError>,
 }
 
 /// Render a frozen plan from one JSON object.
@@ -73,12 +89,14 @@ pub fn render(plan: &Plan, context: &serde_json::Value) -> Result<Rendered, Cats
         context,
         output: String::new(),
         events: Vec::new(),
+        warnings: Vec::new(),
         output_limit: plan.limits.expanded_output_bytes,
     };
     state.render_source(&plan.root)?;
     Ok(Rendered {
         text: state.output,
         events: state.events,
+        warnings: state.warnings,
     })
 }
 
@@ -87,12 +105,17 @@ struct RenderState<'environment, 'context> {
     context: &'context serde_json::Value,
     output: String,
     events: Vec<RenderEvent>,
+    warnings: Vec<CatsnackError>,
     output_limit: usize,
 }
 
 impl RenderState<'_, '_> {
     fn render_source(&mut self, source: &PlannedSource) -> Result<(), CatsnackError> {
-        for node in &source.nodes {
+        self.render_nodes(&source.nodes)
+    }
+
+    fn render_nodes(&mut self, nodes: &[crate::plan::PlanNode]) -> Result<(), CatsnackError> {
+        for node in nodes {
             match &node.kind {
                 PlanNodeKind::Literal(text) => {
                     self.push_text(
@@ -107,6 +130,8 @@ impl RenderState<'_, '_> {
                         RenderEventKind::Literal,
                         &node.source.display_path,
                         node.span,
+                        None,
+                        None,
                         None,
                         None,
                         text,
@@ -127,6 +152,8 @@ impl RenderState<'_, '_> {
                         node.span,
                         None,
                         None,
+                        None,
+                        None,
                         text,
                     ));
                 }
@@ -142,25 +169,36 @@ impl RenderState<'_, '_> {
                                         node.span.start,
                                     ))
                             })?;
-                    let value = compiled.eval(self.context).map_err(|error| {
-                        let code = if error.kind() == ErrorKind::UndefinedError {
-                            DiagnosticCode::Undefined
-                        } else {
-                            DiagnosticCode::Expression
-                        };
-                        CatsnackError::new(code, error.to_string()).at(location(
+                    let source_location = || {
+                        location(
                             &node.source.display_path,
                             &node.source.text,
                             node.span.start,
-                        ))
-                    })?;
-                    let text = scalar_text(value).map_err(|error| {
-                        error.at(location(
-                            &node.source.display_path,
-                            &node.source.text,
-                            node.span.start,
-                        ))
-                    })?;
+                        )
+                    };
+                    let value = match compiled.eval(self.context) {
+                        Ok(value) => Some(value),
+                        Err(error) if error.kind() == ErrorKind::UndefinedError => {
+                            self.warnings.push(missing_value_warning(source_location()));
+                            None
+                        }
+                        Err(error) => {
+                            return Err(CatsnackError::new(
+                                DiagnosticCode::Expression,
+                                error.to_string(),
+                            )
+                            .at(source_location()));
+                        }
+                    };
+                    let text = match value.map(scalar_text).transpose() {
+                        Ok(Some(text)) => text,
+                        Ok(None) => String::new(),
+                        Err(error) if error.code == DiagnosticCode::Undefined => {
+                            self.warnings.push(missing_value_warning(source_location()));
+                            String::new()
+                        }
+                        Err(error) => return Err(error.at(source_location())),
+                    };
                     self.push_text(
                         &text,
                         node.span,
@@ -175,13 +213,17 @@ impl RenderState<'_, '_> {
                         node.span,
                         Some(expression),
                         None,
+                        None,
+                        None,
                         &text,
                     ));
                 }
                 PlanNodeKind::Include {
                     request,
+                    policy,
                     resolved_path,
                     child,
+                    warning,
                 } => {
                     self.events.push(event(
                         node.id,
@@ -190,14 +232,100 @@ impl RenderState<'_, '_> {
                         &node.source.display_path,
                         node.span,
                         Some(request),
-                        Some(resolved_path),
+                        resolved_path.as_deref(),
+                        Some(*policy),
+                        None,
                         "",
                     ));
-                    self.render_source(child)?;
+                    if let Some(warning) = warning {
+                        self.warnings.push(warning.clone());
+                    }
+                    if let Some(child) = child {
+                        self.render_source(child)?;
+                    }
+                }
+                PlanNodeKind::Conditional { arms, else_nodes } => {
+                    let mut selected_nodes = None;
+                    let mut selected_expression = None;
+                    let mut selection = ConditionalSelection::None;
+
+                    for (index, arm) in arms.iter().enumerate() {
+                        if self.evaluate_condition(
+                            &arm.expression,
+                            arm.span,
+                            &node.source.display_path,
+                            &node.source.text,
+                        )? {
+                            selected_nodes = Some(arm.nodes.as_slice());
+                            selected_expression = Some(arm.expression.as_str());
+                            selection = if index == 0 {
+                                ConditionalSelection::If
+                            } else {
+                                ConditionalSelection::Elif { index: index - 1 }
+                            };
+                            break;
+                        }
+                    }
+                    if selected_nodes.is_none() {
+                        if let Some(nodes) = else_nodes {
+                            selected_nodes = Some(nodes.as_slice());
+                            selection = ConditionalSelection::Else;
+                        }
+                    }
+
+                    self.events.push(event(
+                        node.id,
+                        node.parent_id,
+                        RenderEventKind::Conditional,
+                        &node.source.display_path,
+                        node.span,
+                        selected_expression,
+                        None,
+                        None,
+                        Some(selection),
+                        "",
+                    ));
+                    if let Some(nodes) = selected_nodes {
+                        self.render_nodes(nodes)?;
+                    }
                 }
             }
         }
         Ok(())
+    }
+
+    fn evaluate_condition(
+        &mut self,
+        expression: &str,
+        span: SourceSpan,
+        source_path: &str,
+        source_text: &str,
+    ) -> Result<bool, CatsnackError> {
+        let source_location = || location(source_path, source_text, span.start);
+        let compiled = self
+            .environment
+            .compile_expression(expression)
+            .map_err(|error| {
+                CatsnackError::new(DiagnosticCode::Expression, error.to_string())
+                    .at(source_location())
+            })?;
+        match compiled.eval(self.context) {
+            Ok(value) if value.kind() == ValueKind::Undefined => {
+                self.warnings
+                    .push(missing_condition_warning(source_location()));
+                Ok(false)
+            }
+            Ok(value) => Ok(value.is_true()),
+            Err(error) if error.kind() == ErrorKind::UndefinedError => {
+                self.warnings
+                    .push(missing_condition_warning(source_location()));
+                Ok(false)
+            }
+            Err(error) => Err(
+                CatsnackError::new(DiagnosticCode::Expression, error.to_string())
+                    .at(source_location()),
+            ),
+        }
     }
 
     fn push_text(
@@ -226,6 +354,22 @@ impl RenderState<'_, '_> {
         self.output.push_str(text);
         Ok(())
     }
+}
+
+fn missing_value_warning(source: crate::SourceLocation) -> CatsnackError {
+    CatsnackError::new(
+        DiagnosticCode::MissingEntry,
+        "expression evaluated to an undefined value",
+    )
+    .at(source)
+}
+
+fn missing_condition_warning(source: crate::SourceLocation) -> CatsnackError {
+    CatsnackError::new(
+        DiagnosticCode::MissingEntry,
+        "condition evaluated to an undefined value",
+    )
+    .at(source)
 }
 
 fn scalar_text(value: Value) -> Result<String, CatsnackError> {
@@ -268,6 +412,8 @@ fn event(
     span: SourceSpan,
     request: Option<&str>,
     resolved_source: Option<&str>,
+    include_policy: Option<IncludePolicy>,
+    conditional_selection: Option<ConditionalSelection>,
     text: &str,
 ) -> RenderEvent {
     RenderEvent {
@@ -279,6 +425,8 @@ fn event(
         span_end: span.end,
         request: request.map(str::to_owned),
         resolved_source: resolved_source.map(str::to_owned),
+        include_policy,
+        conditional_selection,
         text: text.to_owned(),
     }
 }
@@ -320,6 +468,16 @@ mod tests {
         let rendered = render_fixture("🐈{value}", json!({"value": "🐈{other}"}));
         assert_eq!(rendered.text, "🐈{other}");
         assert_eq!(rendered.events.len(), 1);
+    }
+
+    #[test]
+    fn undefined_values_emit_empty_text_and_a_warning() {
+        let rendered = render_fixture("before🐈{missing}after", json!({}));
+
+        assert_eq!(rendered.text, "beforeafter");
+        assert_eq!(rendered.warnings.len(), 1);
+        assert_eq!(rendered.warnings[0].code, DiagnosticCode::MissingEntry);
+        assert_eq!(rendered.events[1].text, "");
     }
 
     #[test]

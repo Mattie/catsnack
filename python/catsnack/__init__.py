@@ -42,6 +42,7 @@ class Plan:
 
     @property
     def required_references(self) -> tuple[str, ...]:
+        """Static references from every planned conditional arm."""
         return tuple(self._native_plan.required_references)
 
     @property

@@ -123,6 +123,46 @@
       },
       "context": {},
       "expected_error": "E_UTF8"
+    },
+    {
+      "id": "conditionals.unicode-elif-and-crlf-comment",
+      "syntax": "unicode",
+      "entry": "entry.md",
+      "files": {
+        "entry.md": "8J+QiC8vaWdub3JlZA0K8J+QiHsjaWYgZmlyc3R9b25l8J+QiHsjZWxpZiBzZWNvbmR9dHdv8J+QiHsjZWxzZX10aHJlZfCfkIh7I2VuZGlmffCfkIgvKmdvbmXwn5CIKi8="
+      },
+      "context": {"first": false, "second": true},
+      "expected_output": "DQp0d28="
+    },
+    {
+      "id": "conditionals.ascii-profile-and-optional-include",
+      "syntax": "ascii",
+      "entry": "entry.md",
+      "files": {
+        "entry.md": "Q0FUeyNpZiBlbmFibGVkfXllc0NBVHsjZWxzZX1ub0NBVHsjZW5kaWZ9fENBVD88bWlzc2luZy5tZD58Q0FULypnb25lQ0FUKi9lbmQ="
+      },
+      "context": {"enabled": false},
+      "expected_output": "bm98fGVuZA=="
+    },
+    {
+      "id": "includes.required-missing",
+      "syntax": "unicode",
+      "entry": "entry.md",
+      "files": {
+        "entry.md": "YmVmb3Jl8J+QiCE8bWlzc2luZy5tZD5hZnRlcg=="
+      },
+      "context": {},
+      "expected_error": "E_REQUIRED_INCLUDE"
+    },
+    {
+      "id": "comments.unterminated-block",
+      "syntax": "unicode",
+      "entry": "entry.md",
+      "files": {
+        "entry.md": "YmVmb3Jl8J+QiC8qbWlzc2luZw=="
+      },
+      "context": {},
+      "expected_error": "E_SYNTAX"
     }
   ]
 }

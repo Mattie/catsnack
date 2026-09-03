@@ -8,9 +8,11 @@ The CLI opens the entry and named roots once. The planner receives capability di
 
 Each source identity is read once into the immutable plan. Rendering performs no source-file I/O. Existing output identities are compared against every source, including hard-link aliases. File output is written and flushed in the destination directory before the platform replace operation. A failed invocation leaves the previous destination intact.
 
+Optional and required include modifiers change only the treatment of a source that is genuinely absent. They do not weaken path validation, capability roots, link containment, cycle detection, permissions, encoding, or child parsing. A required include in an unselected conditional arm still fails during planning.
+
 ## Values and expressions
 
-The context is one bounded JSON object. It cannot contain callables, host objects, cycles, non-string map keys, or non-finite numbers. MiniJinja starts from an empty environment and receives only `default`, strict undefined behavior, fuel, and recursion limits.
+The context is one bounded JSON object. It cannot contain callables, host objects, cycles, non-string map keys, or non-finite numbers. MiniJinja starts from an empty environment and receives only `default`, strict undefined behavior, fuel, and recursion limits. Conditions use MiniJinja truthiness; condition expressions after the first match and values in unselected bodies are not evaluated.
 
 Operators `+`, `*`, and `~` are denied outside string literals because they can amplify a bounded input into a much larger intermediate allocation. The output sink enforces its byte limit before appending each event.
 
@@ -45,7 +47,15 @@ or response content. Fixed invocation bounds allow 16 recursive filling levels,
 256 filling expansions, and 16 chat fillings. Already-started authorized chat
 calls can still incur cost if a sibling call later fails.
 
+Conditional selection does not hide static authority. Planning discovers environment and filling references and reads includes from every arm before rendering. An unselected `chat.*` reference can therefore require `allow_chat=True` and incur authorized model work. Comments are the exception: their contents are lexically opaque and request no filesystem, environment, filling, or model authority.
+
 ## Core limits
+
+Conditional arm and depth limits protect two scopes with the same configured
+boundary. Parsing enforces them within each source so an over-deep nested AST is
+not constructed. Planning enforces them again across every eagerly expanded
+include, where individually valid sources can exceed the invocation-wide arm
+count or nesting depth.
 
 | Limit | Default | Hard ceiling |
 | --- | ---: | ---: |
@@ -55,8 +65,10 @@ calls can still incur cost if a sibling call later fails.
 | include edges | 1,024 | 65,536 |
 | named roots | 32 | 256 |
 | value nodes | 4,096 | 65,536 |
+| conditional arms | 4,096 | 65,536 |
+| conditional depth across included expansion | 64 | 256 |
 | expression bytes | 8 KiB | 1 MiB |
-| expression fuel | 10,000 per value | 10,000,000 |
+| expression fuel | 10,000 per evaluated expression | 10,000,000 |
 | expression recursion | 64 | 256 |
 | context JSON | 4 MiB | 64 MiB |
 | expanded output | 32 MiB | 512 MiB |

@@ -1,5 +1,7 @@
+use crate::limits::checked_increment;
 use crate::{CatsnackError, DiagnosticCode, SourceLocation};
 use minijinja::{Environment, UndefinedBehavior};
+use serde::Serialize;
 
 /// Catsnack's one active marker profile for an invocation.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -25,6 +27,29 @@ pub struct SourceSpan {
     pub end: usize,
 }
 
+/// How a missing source at one include site is handled.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IncludePolicy {
+    Optional,
+    Standard,
+    Required,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct ParsedConditionalArm {
+    pub(crate) expression: String,
+    pub(crate) references: Vec<String>,
+    pub(crate) span: SourceSpan,
+    pub(crate) body: Vec<ParsedNode>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct ParsedConditionalElse {
+    pub(crate) span: SourceSpan,
+    pub(crate) body: Vec<ParsedNode>,
+}
+
 #[derive(Clone, Debug)]
 pub(crate) enum ParsedNode {
     Literal {
@@ -42,8 +67,70 @@ pub(crate) enum ParsedNode {
     },
     Include {
         spec: String,
+        policy: IncludePolicy,
         span: SourceSpan,
     },
+    Conditional {
+        arms: Vec<ParsedConditionalArm>,
+        else_arm: Option<ParsedConditionalElse>,
+        span: SourceSpan,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Marker {
+    Brace,
+    Include(IncludePolicy),
+    LineComment,
+    BlockCommentOpen,
+    BlockCommentClose,
+}
+
+impl Marker {
+    const fn text(self) -> &'static str {
+        match self {
+            Self::Brace => "{",
+            Self::Include(IncludePolicy::Optional) => "?<",
+            Self::Include(IncludePolicy::Standard) => "<",
+            Self::Include(IncludePolicy::Required) => "!<",
+            Self::LineComment => "//",
+            Self::BlockCommentOpen => "/*",
+            Self::BlockCommentClose => "*/",
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+enum ScannedItem {
+    Node(ParsedNode),
+    Directive(ControlDirective),
+}
+
+#[derive(Clone, Debug)]
+enum ControlDirective {
+    If {
+        expression: String,
+        references: Vec<String>,
+        span: SourceSpan,
+    },
+    Elif {
+        expression: String,
+        references: Vec<String>,
+        span: SourceSpan,
+    },
+    Else {
+        span: SourceSpan,
+    },
+    Endif {
+        span: SourceSpan,
+    },
+}
+
+#[derive(Debug)]
+struct ConditionalFrame {
+    opening_span: SourceSpan,
+    arms: Vec<ParsedConditionalArm>,
+    else_arm: Option<ParsedConditionalElse>,
 }
 
 pub(crate) fn expression_environment(fuel: u64, recursion: usize) -> Environment<'static> {
@@ -60,9 +147,11 @@ pub(crate) fn parse_source(
     path: &str,
     profile: SyntaxProfile,
     expression_bytes: usize,
+    conditional_arms: usize,
+    conditional_depth: usize,
 ) -> Result<Vec<ParsedNode>, CatsnackError> {
     let prefix = profile.prefix();
-    let mut nodes = Vec::new();
+    let mut items = Vec::new();
     let mut literal_start = 0;
     let mut cursor = 0;
 
@@ -82,116 +171,473 @@ pub(crate) fn parse_source(
             cursor += prefix.len();
             run_count += 1;
         }
-        let Some(opener) = text[cursor..].chars().next() else {
+        let Some(marker) = marker_at(&text[cursor..]) else {
             continue;
         };
-        if opener != '{' && opener != '<' {
-            continue;
-        }
 
-        push_literal(&mut nodes, text, literal_start, run_start);
+        push_literal(&mut items, text, literal_start, run_start);
         let pairs = run_count / 2;
         let active_start = run_start + pairs * 2 * prefix.len();
         if pairs > 0 {
-            nodes.push(ParsedNode::Escaped {
+            items.push(ScannedItem::Node(ParsedNode::Escaped {
                 text: prefix.repeat(pairs),
                 span: SourceSpan {
                     start: run_start,
                     end: run_start + pairs * 2 * prefix.len(),
                 },
-            });
+            }));
         }
 
-        cursor += opener.len_utf8();
+        let marker_start = cursor;
+        cursor += marker.text().len();
         if run_count % 2 == 0 {
-            nodes.push(ParsedNode::Escaped {
-                text: opener.to_string(),
+            items.push(ScannedItem::Node(ParsedNode::Escaped {
+                text: marker.text().to_owned(),
                 span: SourceSpan {
-                    start: cursor - opener.len_utf8(),
+                    start: marker_start,
                     end: cursor,
                 },
-            });
+            }));
             literal_start = cursor;
             continue;
         }
 
-        if opener == '{' {
-            let close = find_value_close(text, cursor)
-                .map_err(|(offset, message)| syntax_error(path, text, offset, message))?;
-            let expression = &text[cursor..close];
-            if expression.trim().is_empty() {
-                return Err(syntax_error(
-                    path,
-                    text,
-                    cursor,
-                    "value expression cannot be empty",
-                ));
+        match marker {
+            Marker::Brace => {
+                let close = find_value_close(text, cursor)
+                    .map_err(|(offset, message)| syntax_error(path, text, offset, message))?;
+                let span = SourceSpan {
+                    start: active_start,
+                    end: close + 1,
+                };
+                let contents = &text[cursor..close];
+                let trimmed = contents.trim_matches([' ', '\t']);
+                if trimmed.starts_with('#') {
+                    items.push(ScannedItem::Directive(parse_control_directive(
+                        path,
+                        text,
+                        cursor,
+                        contents,
+                        span,
+                        expression_bytes,
+                    )?));
+                } else {
+                    let (expression, references) = parse_expression(
+                        path,
+                        text,
+                        cursor,
+                        contents,
+                        expression_bytes,
+                        "value expression cannot be empty",
+                    )?;
+                    items.push(ScannedItem::Node(ParsedNode::Value {
+                        expression,
+                        references,
+                        span,
+                    }));
+                }
+                cursor = close + 1;
+                literal_start = cursor;
             }
-            if expression.len() > expression_bytes {
-                return Err(CatsnackError::new(
-                    DiagnosticCode::LimitExpressionBytes,
-                    format!(
-                        "expression is {} bytes; limit is {} bytes",
-                        expression.len(),
-                        expression_bytes
-                    ),
-                )
-                .at(location(path, text, cursor)));
+            Marker::Include(policy) => {
+                let remainder = &text[cursor..];
+                let Some(relative_close) = remainder.find('>') else {
+                    return Err(syntax_error(
+                        path,
+                        text,
+                        cursor,
+                        "include is missing its closing '>'",
+                    ));
+                };
+                let close = cursor + relative_close;
+                let spec = text[cursor..close].trim_matches([' ', '\t']);
+                validate_include_spec(path, text, cursor, spec)?;
+                items.push(ScannedItem::Node(ParsedNode::Include {
+                    spec: spec.to_owned(),
+                    policy,
+                    span: SourceSpan {
+                        start: active_start,
+                        end: close + 1,
+                    },
+                }));
+                cursor = close + 1;
+                literal_start = cursor;
             }
-            validate_expression_policy(path, text, cursor, expression)?;
-            let environment = expression_environment(10_000, 64);
-            let compiled = environment
-                .compile_expression(expression)
-                .map_err(|error| {
-                    CatsnackError::new(DiagnosticCode::Expression, error.to_string())
-                        .at(location(path, text, cursor))
+            Marker::LineComment => {
+                cursor = find_line_end(text, cursor);
+                literal_start = cursor;
+            }
+            Marker::BlockCommentOpen => {
+                cursor = find_block_comment_close(text, cursor, prefix).ok_or_else(|| {
+                    syntax_error(
+                        path,
+                        text,
+                        active_start,
+                        "block comment is missing its closing marker",
+                    )
                 })?;
-            let mut references: Vec<_> = compiled.undeclared_variables(true).into_iter().collect();
-            references.sort_by(|left, right| {
-                expression
-                    .find(left)
-                    .unwrap_or(usize::MAX)
-                    .cmp(&expression.find(right).unwrap_or(usize::MAX))
-                    .then_with(|| left.cmp(right))
-            });
-            references.dedup();
-            nodes.push(ParsedNode::Value {
-                expression: expression.to_owned(),
-                references,
-                span: SourceSpan {
-                    start: active_start,
-                    end: close + 1,
-                },
-            });
-            cursor = close + 1;
-            literal_start = cursor;
-        } else {
-            let remainder = &text[cursor..];
-            let Some(relative_close) = remainder.find('>') else {
+                literal_start = cursor;
+            }
+            Marker::BlockCommentClose => {
                 return Err(syntax_error(
                     path,
                     text,
-                    cursor,
-                    "include is missing its closing '>'",
+                    active_start,
+                    "unexpected block comment closing marker",
                 ));
-            };
-            let close = cursor + relative_close;
-            let spec = text[cursor..close].trim_matches([' ', '\t']);
-            validate_include_spec(path, text, cursor, spec)?;
-            nodes.push(ParsedNode::Include {
-                spec: spec.to_owned(),
-                span: SourceSpan {
-                    start: active_start,
-                    end: close + 1,
-                },
-            });
-            cursor = close + 1;
-            literal_start = cursor;
+            }
         }
     }
 
-    push_literal(&mut nodes, text, literal_start, text.len());
-    Ok(nodes)
+    push_literal(&mut items, text, literal_start, text.len());
+    build_conditionals(items, path, text, conditional_arms, conditional_depth)
+}
+
+fn marker_at(text: &str) -> Option<Marker> {
+    if text.starts_with("?<") {
+        Some(Marker::Include(IncludePolicy::Optional))
+    } else if text.starts_with("!<") {
+        Some(Marker::Include(IncludePolicy::Required))
+    } else if text.starts_with("//") {
+        Some(Marker::LineComment)
+    } else if text.starts_with("/*") {
+        Some(Marker::BlockCommentOpen)
+    } else if text.starts_with("*/") {
+        Some(Marker::BlockCommentClose)
+    } else if text.starts_with('{') {
+        Some(Marker::Brace)
+    } else if text.starts_with('<') {
+        Some(Marker::Include(IncludePolicy::Standard))
+    } else {
+        None
+    }
+}
+
+fn parse_control_directive(
+    path: &str,
+    text: &str,
+    contents_start: usize,
+    contents: &str,
+    span: SourceSpan,
+    expression_bytes: usize,
+) -> Result<ControlDirective, CatsnackError> {
+    let trimmed_start = contents.trim_start_matches([' ', '\t']);
+    let leading = contents.len() - trimmed_start.len();
+    let directive = trimmed_start.trim_end_matches([' ', '\t']);
+    let directive_start = contents_start + leading;
+
+    if directive == "#else" {
+        return Ok(ControlDirective::Else { span });
+    }
+    if directive == "#endif" {
+        return Ok(ControlDirective::Endif { span });
+    }
+    for (keyword, is_if) in [("#if", true), ("#elif", false)] {
+        if let Some(rest) = directive.strip_prefix(keyword) {
+            if !rest.starts_with([' ', '\t']) {
+                let message = if rest.is_empty() {
+                    format!("{keyword} requires an expression")
+                } else {
+                    format!("unknown control directive '{directive}'")
+                };
+                return Err(syntax_error(path, text, directive_start, message));
+            }
+            let expression_leading = rest.len() - rest.trim_start_matches([' ', '\t']).len();
+            let expression = rest.trim_matches([' ', '\t']);
+            let expression_start = directive_start + keyword.len() + expression_leading;
+            let (expression, references) = parse_expression(
+                path,
+                text,
+                expression_start,
+                expression,
+                expression_bytes,
+                &format!("{keyword} requires an expression"),
+            )?;
+            return if is_if {
+                Ok(ControlDirective::If {
+                    expression,
+                    references,
+                    span,
+                })
+            } else {
+                Ok(ControlDirective::Elif {
+                    expression,
+                    references,
+                    span,
+                })
+            };
+        }
+    }
+
+    Err(syntax_error(
+        path,
+        text,
+        directive_start,
+        format!("unknown control directive '{directive}'"),
+    ))
+}
+
+fn parse_expression(
+    path: &str,
+    text: &str,
+    expression_start: usize,
+    expression: &str,
+    expression_bytes: usize,
+    empty_message: &str,
+) -> Result<(String, Vec<String>), CatsnackError> {
+    if expression.trim().is_empty() {
+        return Err(syntax_error(path, text, expression_start, empty_message));
+    }
+    if expression.len() > expression_bytes {
+        return Err(CatsnackError::new(
+            DiagnosticCode::LimitExpressionBytes,
+            format!(
+                "expression is {} bytes; limit is {} bytes",
+                expression.len(),
+                expression_bytes
+            ),
+        )
+        .at(location(path, text, expression_start)));
+    }
+    validate_expression_policy(path, text, expression_start, expression)?;
+    let environment = expression_environment(10_000, 64);
+    let compiled = environment
+        .compile_expression(expression)
+        .map_err(|error| {
+            CatsnackError::new(DiagnosticCode::Expression, error.to_string()).at(location(
+                path,
+                text,
+                expression_start,
+            ))
+        })?;
+    let mut references: Vec<_> = compiled.undeclared_variables(true).into_iter().collect();
+    references.sort_by(|left, right| {
+        expression
+            .find(left)
+            .unwrap_or(usize::MAX)
+            .cmp(&expression.find(right).unwrap_or(usize::MAX))
+            .then_with(|| left.cmp(right))
+    });
+    references.dedup();
+    Ok((expression.to_owned(), references))
+}
+
+fn build_conditionals(
+    items: Vec<ScannedItem>,
+    path: &str,
+    text: &str,
+    conditional_arm_limit: usize,
+    conditional_depth_limit: usize,
+) -> Result<Vec<ParsedNode>, CatsnackError> {
+    // These per-source guards bound the nested AST we construct. The planner
+    // repeats them over the expanded include graph, where the totals can grow.
+    let mut root = Vec::new();
+    let mut stack: Vec<ConditionalFrame> = Vec::new();
+    let mut conditional_arms = 0_usize;
+
+    for item in items {
+        match item {
+            ScannedItem::Node(node) => append_parsed_node(&mut root, &mut stack, node),
+            ScannedItem::Directive(ControlDirective::If {
+                expression,
+                references,
+                span,
+            }) => {
+                let depth = stack.len() + 1;
+                if depth > conditional_depth_limit {
+                    return Err(CatsnackError::new(
+                        DiagnosticCode::LimitConditionalDepth,
+                        format!(
+                            "conditional depth {depth} exceeds the limit of {conditional_depth_limit}"
+                        ),
+                    )
+                    .at(location(path, text, span.start)));
+                }
+                conditional_arms = increment_conditional_arms(
+                    conditional_arms,
+                    conditional_arm_limit,
+                    path,
+                    text,
+                    span.start,
+                )?;
+                stack.push(ConditionalFrame {
+                    opening_span: span,
+                    arms: vec![ParsedConditionalArm {
+                        expression,
+                        references,
+                        span,
+                        body: Vec::new(),
+                    }],
+                    else_arm: None,
+                });
+            }
+            ScannedItem::Directive(ControlDirective::Elif {
+                expression,
+                references,
+                span,
+            }) => {
+                let Some(frame) = stack.last_mut() else {
+                    return Err(syntax_error(
+                        path,
+                        text,
+                        span.start,
+                        "#elif has no matching #if",
+                    ));
+                };
+                if frame.else_arm.is_some() {
+                    return Err(syntax_error(
+                        path,
+                        text,
+                        span.start,
+                        "#elif cannot follow #else",
+                    ));
+                }
+                conditional_arms = increment_conditional_arms(
+                    conditional_arms,
+                    conditional_arm_limit,
+                    path,
+                    text,
+                    span.start,
+                )?;
+                frame.arms.push(ParsedConditionalArm {
+                    expression,
+                    references,
+                    span,
+                    body: Vec::new(),
+                });
+            }
+            ScannedItem::Directive(ControlDirective::Else { span }) => {
+                let Some(frame) = stack.last_mut() else {
+                    return Err(syntax_error(
+                        path,
+                        text,
+                        span.start,
+                        "#else has no matching #if",
+                    ));
+                };
+                if frame.else_arm.is_some() {
+                    return Err(syntax_error(
+                        path,
+                        text,
+                        span.start,
+                        "conditional has more than one #else",
+                    ));
+                }
+                conditional_arms = increment_conditional_arms(
+                    conditional_arms,
+                    conditional_arm_limit,
+                    path,
+                    text,
+                    span.start,
+                )?;
+                frame.else_arm = Some(ParsedConditionalElse {
+                    span,
+                    body: Vec::new(),
+                });
+            }
+            ScannedItem::Directive(ControlDirective::Endif { span }) => {
+                let Some(frame) = stack.pop() else {
+                    return Err(syntax_error(
+                        path,
+                        text,
+                        span.start,
+                        "#endif has no matching #if",
+                    ));
+                };
+                append_parsed_node(
+                    &mut root,
+                    &mut stack,
+                    ParsedNode::Conditional {
+                        arms: frame.arms,
+                        else_arm: frame.else_arm,
+                        span: SourceSpan {
+                            start: frame.opening_span.start,
+                            end: span.end,
+                        },
+                    },
+                );
+            }
+        }
+    }
+
+    if let Some(frame) = stack.last() {
+        return Err(syntax_error(
+            path,
+            text,
+            frame.opening_span.start,
+            "conditional is missing its #endif",
+        ));
+    }
+    Ok(root)
+}
+
+fn append_parsed_node(
+    root: &mut Vec<ParsedNode>,
+    stack: &mut [ConditionalFrame],
+    node: ParsedNode,
+) {
+    if let Some(frame) = stack.last_mut() {
+        if let Some(else_arm) = frame.else_arm.as_mut() {
+            else_arm.body.push(node);
+        } else {
+            frame
+                .arms
+                .last_mut()
+                .expect("#if creates one arm")
+                .body
+                .push(node);
+        }
+    } else {
+        root.push(node);
+    }
+}
+
+fn increment_conditional_arms(
+    current: usize,
+    limit: usize,
+    path: &str,
+    text: &str,
+    offset: usize,
+) -> Result<usize, CatsnackError> {
+    checked_increment(
+        current,
+        limit,
+        DiagnosticCode::LimitConditionalArms,
+        "conditional arms",
+    )
+    .map_err(|error| error.at(location(path, text, offset)))
+}
+
+fn find_line_end(text: &str, start: usize) -> usize {
+    text[start..]
+        .char_indices()
+        .find_map(|(relative, character)| {
+            matches!(character, '\r' | '\n').then_some(start + relative)
+        })
+        .unwrap_or(text.len())
+}
+
+fn find_block_comment_close(text: &str, start: usize, prefix: &str) -> Option<usize> {
+    let mut cursor = start;
+    while cursor < text.len() {
+        if text[cursor..].starts_with(prefix) {
+            let mut run_count = 0_usize;
+            while text[cursor..].starts_with(prefix) {
+                cursor += prefix.len();
+                run_count += 1;
+            }
+            if run_count % 2 == 1 && text[cursor..].starts_with("*/") {
+                return Some(cursor + 2);
+            }
+            continue;
+        }
+        cursor += text[cursor..]
+            .chars()
+            .next()
+            .expect("cursor is on a character boundary")
+            .len_utf8();
+    }
+    None
 }
 
 fn validate_expression_policy(
@@ -234,12 +680,12 @@ fn validate_expression_policy(
     Ok(())
 }
 
-fn push_literal(nodes: &mut Vec<ParsedNode>, text: &str, start: usize, end: usize) {
+fn push_literal(items: &mut Vec<ScannedItem>, text: &str, start: usize, end: usize) {
     if start < end {
-        nodes.push(ParsedNode::Literal {
+        items.push(ScannedItem::Node(ParsedNode::Literal {
             text: text[start..end].to_owned(),
             span: SourceSpan { start, end },
-        });
+        }));
     }
 }
 
@@ -359,6 +805,29 @@ fn syntax_error(
 mod tests {
     use super::*;
 
+    fn parse_fixture(source: &str) -> Result<Vec<ParsedNode>, CatsnackError> {
+        parse_source(
+            source,
+            "case.md",
+            SyntaxProfile::Unicode,
+            8 * 1024,
+            4_096,
+            64,
+        )
+    }
+
+    fn static_text(nodes: &[ParsedNode]) -> String {
+        nodes
+            .iter()
+            .map(|node| match node {
+                ParsedNode::Literal { text, .. } | ParsedNode::Escaped { text, .. } => {
+                    text.as_str()
+                }
+                _ => panic!("fixture should contain only static nodes"),
+            })
+            .collect()
+    }
+
     #[test]
     fn scanner_applies_maximal_prefix_runs() {
         let nodes = parse_source(
@@ -366,6 +835,8 @@ mod tests {
             "case.md",
             SyntaxProfile::Unicode,
             8 * 1024,
+            4_096,
+            64,
         )
         .expect("valid syntax");
 
@@ -376,6 +847,7 @@ mod tests {
                 ParsedNode::Escaped { text, .. } => format!("escaped:{text}"),
                 ParsedNode::Value { expression, .. } => format!("value:{expression}"),
                 ParsedNode::Include { spec, .. } => format!("include:{spec}"),
+                ParsedNode::Conditional { .. } => "conditional".to_owned(),
             })
             .collect();
 
@@ -404,6 +876,8 @@ mod tests {
             "case.md",
             SyntaxProfile::Unicode,
             8 * 1024,
+            4_096,
+            64,
         )
         .expect("valid syntax");
         assert!(matches!(
@@ -420,6 +894,8 @@ mod tests {
             "case.md",
             SyntaxProfile::Unicode,
             8 * 1024,
+            4_096,
+            64,
         )
         .expect("valid syntax");
         assert!(matches!(
@@ -433,11 +909,136 @@ mod tests {
     fn allocation_operators_are_rejected_outside_string_literals() {
         for expression in ["value + value", "value * 10", "value ~ value"] {
             let source = format!("🐈{{{expression}}}");
-            let error = parse_source(&source, "case.md", SyntaxProfile::Unicode, 8 * 1024)
-                .expect_err("amplifying operator");
+            let error = parse_source(
+                &source,
+                "case.md",
+                SyntaxProfile::Unicode,
+                8 * 1024,
+                4_096,
+                64,
+            )
+            .expect_err("amplifying operator");
             assert_eq!(error.code, DiagnosticCode::Expression);
         }
-        parse_source("🐈{\"+*~\"}", "case.md", SyntaxProfile::Unicode, 8 * 1024)
-            .expect("operators inside a string are inert");
+        parse_source(
+            "🐈{\"+*~\"}",
+            "case.md",
+            SyntaxProfile::Unicode,
+            8 * 1024,
+            4_096,
+            64,
+        )
+        .expect("operators inside a string are inert");
+    }
+
+    #[test]
+    fn comments_preserve_line_endings_and_use_maximal_prefix_escaping() {
+        let nodes = parse_fixture(concat!(
+            "🐈🐈//line\n",
+            "🐈//gone\r\n",
+            "x🐈🐈/*literal🐈🐈*/y",
+            "🐈/*outer 🐈/* inner 🐈*/",
+            "z",
+        ))
+        .expect("comment syntax");
+
+        assert_eq!(static_text(&nodes), "🐈//line\n\r\nx🐈/*literal🐈*/yz");
+    }
+
+    #[test]
+    fn comments_are_opaque_to_structural_syntax() {
+        let nodes = parse_fixture(concat!(
+            "a🐈/*",
+            "🐈!<missing.md>🐈{#if}🐈{#endif}🐈//not a line comment",
+            "🐈*/b",
+        ))
+        .expect("opaque block comment");
+        assert_eq!(static_text(&nodes), "ab");
+    }
+
+    #[test]
+    fn include_modifiers_map_to_typed_policies() {
+        let nodes = parse_fixture("🐈?<optional.md>🐈<standard.md>🐈!<required.md>")
+            .expect("include policies");
+        let policies: Vec<_> = nodes
+            .iter()
+            .map(|node| match node {
+                ParsedNode::Include { policy, .. } => *policy,
+                _ => panic!("expected include"),
+            })
+            .collect();
+        assert_eq!(
+            policies,
+            [
+                IncludePolicy::Optional,
+                IncludePolicy::Standard,
+                IncludePolicy::Required,
+            ]
+        );
+    }
+
+    #[test]
+    fn parser_builds_ordered_conditional_arms_and_nested_bodies() {
+        let nodes = parse_fixture(concat!(
+            "🐈{ #if first }one",
+            "🐈{#elif second}two🐈{#if nested}inner🐈{#endif}",
+            "🐈{#else}three",
+            "🐈{#endif}",
+        ))
+        .expect("conditional syntax");
+
+        assert!(matches!(
+            &nodes[0],
+            ParsedNode::Conditional { arms, else_arm: Some(else_arm), .. }
+                if arms.len() == 2
+                    && arms[0].expression == "first"
+                    && arms[1].expression == "second"
+                    && matches!(arms[1].body[1], ParsedNode::Conditional { .. })
+                    && static_text(&else_arm.body) == "three"
+        ));
+    }
+
+    #[test]
+    fn local_conditional_limits_report_the_marker_that_crosses_the_boundary() {
+        let arms = "🐈{#if first}one🐈{#else}two🐈{#endif}";
+        let error = parse_source(arms, "case.md", SyntaxProfile::Unicode, 8 * 1024, 1, 64)
+            .expect_err("the else arm crosses the local arm limit");
+        assert_eq!(error.code, DiagnosticCode::LimitConditionalArms);
+        assert_eq!(
+            error.source.expect("arm limit location").byte_offset,
+            arms.find("🐈{#else}").expect("else marker"),
+        );
+
+        let depth = "🐈{#if first}🐈{#if second}nested🐈{#endif}🐈{#endif}";
+        let error = parse_source(depth, "case.md", SyntaxProfile::Unicode, 8 * 1024, 4_096, 1)
+            .expect_err("the nested if crosses the local depth limit");
+        assert_eq!(error.code, DiagnosticCode::LimitConditionalDepth);
+        assert_eq!(
+            error.source.expect("depth limit location").byte_offset,
+            depth
+                .match_indices("🐈{#if")
+                .nth(1)
+                .expect("nested if marker")
+                .0,
+        );
+    }
+
+    #[test]
+    fn malformed_controls_and_block_comments_are_syntax_errors() {
+        for source in [
+            "🐈{#elif value}",
+            "🐈{#else}",
+            "🐈{#endif}",
+            "🐈{#if value}",
+            "🐈{#if value}🐈{#else}🐈{#else}🐈{#endif}",
+            "🐈{#if value}🐈{#else}🐈{#elif other}🐈{#endif}",
+            "🐈{#unknown value}",
+            "🐈{#if}",
+            "🐈*/",
+            "🐈/* unterminated",
+        ] {
+            let error = parse_fixture(source).expect_err(source);
+            assert_eq!(error.code, DiagnosticCode::Syntax, "{source}");
+        }
     }
 }

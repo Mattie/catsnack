@@ -37,3 +37,19 @@ fn renders_values_defaults_and_recursive_includes_byte_for_byte() {
         .success()
         .stdout("# Hello Mattie\r\nOwner: Anonymous Cat\r\nTail: 3\r\n");
 }
+
+#[test]
+fn missing_entries_render_as_empty_text_by_default() {
+    let temp = tempfile::tempdir().expect("temporary workspace");
+    let entry = temp.path().join("entry.md");
+    fs::write(&entry, "before🐈<missing.md>middle🐈{missing_value}after").expect("entry fixture");
+
+    let (mut command, _home) = support::isolated_catsnack();
+    command.arg(entry);
+
+    command
+        .assert()
+        .success()
+        .stdout("beforemiddleafter")
+        .stderr("");
+}
