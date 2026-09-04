@@ -41,6 +41,8 @@ For a reproducible install, replace `<COMMIT>` with a full Git commit SHA:
 cargo install --git https://github.com/Mattie/catsnack.git --rev <COMMIT> --locked catsnack
 ```
 
+The canonical agent skill lives at [`skills/catsnack-fluency`](skills/catsnack-fluency). For user-wide discovery, link that directory at `~/.agents/skills/catsnack-fluency`; keep the repository directory as the source of truth.
+
 ## Quick start
 
 ```console
