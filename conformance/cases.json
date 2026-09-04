@@ -2,6 +2,79 @@
   "format_version": 1,
   "cases": [
     {
+      "id": "raw.hidden-footer",
+      "syntax": "unicode",
+      "entry": "entry.md",
+      "files": {
+        "entry.md": "LS0tCm5hbWU6IGV4YW1wbGUKLS0tCvCfkIh7ZW52LlNFQ1JFVH0K8J+QiCE8YWJzZW50Lm1kPgrwn5CIe2Jyb2tlbgo8IS0tIPCfkIh7I3Jhd30gLS0+DQogCQo="
+      },
+      "context": {},
+      "expected_output": "LS0tCm5hbWU6IGV4YW1wbGUKLS0tCvCfkIh7ZW52LlNFQ1JFVH0K8J+QiCE8YWJzZW50Lm1kPgrwn5CIe2Jyb2tlbgogCQo="
+    },
+    {
+      "id": "raw.header-precedence",
+      "syntax": "unicode",
+      "entry": "entry.md",
+      "files": {
+        "entry.md": "77u/8J+QiHsjcmF3fQ0K8J+QiPCfkIh7bmFtZX0KPCEtLSDwn5CIeyNyYXd9IC0tPg=="
+      },
+      "context": {},
+      "expected_output": "8J+QiPCfkIh7bmFtZX0KPCEtLSDwn5CIeyNyYXd9IC0tPg=="
+    },
+    {
+      "id": "raw.ascii-footer",
+      "syntax": "ascii",
+      "entry": "entry.md",
+      "files": {
+        "entry.md": "Q0FUe2Vudi5TRUNSRVR9DTwhLS0gQ0FUeyNyYXd9IC0tPg0JDQ=="
+      },
+      "context": {},
+      "expected_output": "Q0FUe2Vudi5TRUNSRVR9DQkN"
+    },
+    {
+      "id": "raw.plain-footer",
+      "syntax": "unicode",
+      "entry": "entry.md",
+      "files": {
+        "entry.md": "8J+QiCE8YWJzZW50Pgrwn5CIeyNyYXd9"
+      },
+      "context": {},
+      "expected_output": "8J+QiCE8YWJzZW50Pgo="
+    },
+    {
+      "id": "raw.empty",
+      "syntax": "unicode",
+      "entry": "entry.md",
+      "files": {
+        "entry.md": "PCEtLSDwn5CIeyNyYXd9IC0tPg=="
+      },
+      "context": {},
+      "expected_output": ""
+    },
+    {
+      "id": "raw.inactive-footer",
+      "syntax": "unicode",
+      "entry": "entry.md",
+      "files": {
+        "entry.md": "bGl0ZXJhbAo8IS0tIENBVHsjcmF3fSAtLT4="
+      },
+      "context": {},
+      "expected_output": "bGl0ZXJhbAo8IS0tIENBVHsjcmF3fSAtLT4="
+    },
+    {
+      "id": "raw.included-child",
+      "syntax": "unicode",
+      "entry": "entry.md",
+      "files": {
+        "entry.md": "8J+QiHtuYW1lfXzwn5CIITxjaGlsZC5tZD58ZW5k",
+        "child.md": "8J+QiHtlbnYuU0VDUkVUfQo8IS0tIPCfkIh7I3Jhd30gLS0+"
+      },
+      "context": {
+        "name": "parent"
+      },
+      "expected_output": "cGFyZW50fPCfkIh7ZW52LlNFQ1JFVH0KfGVuZA=="
+    },
+    {
       "id": "collision.inert-braces",
       "syntax": "unicode",
       "entry": "entry.md",

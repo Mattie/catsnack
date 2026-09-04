@@ -5,3 +5,5 @@ catsnack resolves the recursive include tree and freezes source bytes, identitie
 ## References
 
 - [ADR 0008: Freeze target OS defines in the plan](0008-freeze-target-os-defines-in-the-plan.md)
+
+<!-- 🐈{#raw} -->

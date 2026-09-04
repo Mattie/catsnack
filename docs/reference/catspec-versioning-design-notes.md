@@ -41,3 +41,5 @@ Version islands appear compatible with deterministic planning if a plan freezes 
 - Do the reuse and migration benefits justify the added parser, cache, diagnostic, and test matrix?
 
 No implementation or compatibility promise should rely on this note until an ADR accepting a concrete design replaces or updates the proposal.
+
+<!-- 🐈{#raw} -->

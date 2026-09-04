@@ -6,3 +6,5 @@ catsnack freezes includes, source bytes, static references, and provenance from 
 
 - [ADR 0002: Freeze sources before rendering](0002-freeze-sources-before-rendering.md)
 - [ADR 0008: Freeze target OS defines in the plan](0008-freeze-target-os-defines-in-the-plan.md)
+
+<!-- 🐈{#raw} -->

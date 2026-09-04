@@ -8,3 +8,5 @@ We chose target booleans over process-derived strings so platform branches remai
 
 - [ADR 0002: Freeze sources before rendering](0002-freeze-sources-before-rendering.md)
 - [ADR 0006: Plan every conditional arm](0006-plan-every-conditional-arm.md)
+
+<!-- 🐈{#raw} -->

@@ -50,7 +50,11 @@ catsnack prompt.md -D name=Mattie
 catsnack prompt.md --warn-missing
 catsnack check prompt.md --data context.json
 catsnack instructions.md --target-os windows
+catsnack cat README.md
 ```
+
+`catsnack cat` copies source bytes unchanged. For literal documentation, add
+`<!-- 🐈{#raw} -->` as a hidden footer; see [raw source declarations](docs/language.md#raw-source-declarations).
 
 ## Syntax
 
@@ -66,6 +70,7 @@ One profile is active for the entire invocation.
 | Line comment | `🐈// ignored` | `CAT// ignored` |
 | Block comment | `🐈/* ignored 🐈*/` | `CAT/* ignored CAT*/` |
 | Literal opener | `🐈🐈{name}` | `CATCAT{name}` |
+| Raw source declaration | `🐈{#raw}` | `CAT{#raw}` |
 
 Conditional sections support ordered `#if`, `#elif`, optional `#else`, and matching `#endif` directives. The first MiniJinja-truthy arm renders. An undefined evaluated condition warns as `W_MISSING_ENTRY` and acts false; `default` can provide an explicit fallback.
 
@@ -165,3 +170,5 @@ crates.io and native binary publication remain disabled. See the
 ## License
 
 catsnack is licensed under the [MIT License](LICENSE.md). Third-party terms are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+
+<!-- 🐈{#raw} -->

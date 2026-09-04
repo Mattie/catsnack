@@ -50,6 +50,28 @@ fn normal_clap_and_runtime_exits_finish_their_lifecycles() {
 }
 
 #[test]
+fn raw_cat_records_success_and_input_failure_without_recording_body() {
+    let temp = configured_home(5 * 1024 * 1024, 5);
+    let mut command = support::catsnack_command(temp.path());
+    command
+        .args(["cat", "-"])
+        .write_stdin("raw-body-canary")
+        .assert()
+        .success()
+        .stdout("raw-body-canary");
+    let mut command = support::catsnack_command(temp.path());
+    command
+        .arg("cat")
+        .arg(temp.path().join("absent.bin"))
+        .assert()
+        .code(1);
+    let lines = current_log_lines(temp.path());
+    assert_eq!(lines.len(), 4);
+    assert_lifecycle_pairs(&lines, &[0, 1]);
+    assert!(!lines.join("\n").contains("raw-body-canary"));
+}
+
+#[test]
 fn off_mode_creates_no_telemetry_directory() {
     let temp = tempfile::tempdir().expect("temporary home");
     let config_root = temp.path().join(".catsnack");

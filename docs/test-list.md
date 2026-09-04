@@ -20,6 +20,21 @@ Linux, macOS, and Windows. Chatsnack 0.8.1 is locally verified, and the Ubuntu
 x64 leg in each wheel workflow installs that exact release and executes the
 real-resolver contract. Other wheel legs exercise the optional-dependency skip.
 
+## Raw documentation Goal set
+
+- `G9_RAW_DOC`: frontmatter and literal examples survive a hidden footer with no body-driven authority requests.
+- `G10_RAW_INCLUDE`: a normal parent includes a frozen raw child with exact literal spans and include provenance.
+- `G11_RAW_CAT`: one file or stdin copies byte-for-byte, including BOM and invalid UTF-8.
+
+The raw Steer suite covers exact edge grammar, both profiles, header precedence,
+line endings, trailing whitespace, malformed/escaped/inactive declarations,
+encoding and source/output limits, CLI usage and I/O diagnostics, and telemetry.
+An arbitrary UTF-8 property protects header body identity. Shared base64 corpus
+cases prove the same raw behavior through Rust and Python.
+
+G9 through G11 are green on the development host, including copying inputs larger
+than the streaming buffer. Migrated docs also pass exact-byte and hidden-footer smoke checks.
+
 ## Steer rules
 
 - scanner handles Unicode/ASCII profiles, maximal prefix runs, nested delimiters, non-nesting comments, structural directives, and value opacity;

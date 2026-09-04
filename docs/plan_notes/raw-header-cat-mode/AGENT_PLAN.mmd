@@ -1,0 +1,28 @@
+%%{init: {"themeVariables": {"fontFamily": "Segoe UI, sans-serif"}}}%%
+flowchart TD
+  R["Preserve documentation headers and literal examples"] --> D1
+  subgraph WILL["Will do"]
+    D1["DO-1: record raw declaration contract"] --> D2["DO-2: detect headers and footers before scanning"]
+    D2 --> D3["DO-3: retain limits and literal provenance"]
+    D1 --> D4["DO-4: add single-input cat command"]
+    D3 --> D5["DO-5: migrate docs and scan skill"]
+    D4 --> D5
+  end
+  subgraph VERIFY["Verification"]
+    D2 --> V1["VERIFY-1: three Goals and shared corpus"]
+    D3 --> V2["VERIFY-2: edge grammar, limits, provenance"]
+    D4 --> V3["VERIFY-3: raw bytes, usage, errors, telemetry"]
+    D5 --> V4["VERIFY-4: docs, Rust, Python, benchmark"]
+  end
+  subgraph WONT["Won't do this run"]
+    N1["NO-1: no inline raw blocks or HTML parser"]
+    N2["NO-2: no profile-neutral declarations"]
+    N3["NO-3: no multi-input or formatting cat flags"]
+    N4["NO-4: no model, network, or morsel changes"]
+  end
+  subgraph UNKNOWN["Unknowns / approval gates"]
+    A1["ASK-1 resolved: raw spelling and consumed line"]
+    A2["ASK-2 resolved: hidden documentation footer"]
+    R1["RISK-1: declarations require a compatible selected profile"]
+    R2["RISK-2: preserve unrelated working-tree edits"]
+  end

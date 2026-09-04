@@ -35,6 +35,18 @@ The scanner and conditional structure are catsnack-owned. MiniJinja is confined 
 
 ## Determinism boundary
 
+Raw source declarations are detected at the parser boundary after UTF-8 and
+source-size validation, before scanning any body markers. A first-line header
+takes precedence over a footer on the last nonblank line. Preserved body ranges
+become existing literal nodes at their original offsets; no new event type or
+mode-bearing plan node is needed. A raw source contributes no references or
+include edges. Included raw sources retain the parent's include provenance.
+
+The `cat` subcommand has its own argument and dispatch path. It opens the one
+explicit input (or stdin) and streams it through a 64 KiB buffer to stdout,
+without decoding or building a plan. Read and write failures remain distinct,
+and normal telemetry start/finish handling still surrounds dispatch.
+
 A frozen plan plus the same JSON context and limits has the same ordered result. Source bytes, syntax profile, target OS, named-root resolutions, and expression-engine version are fixed before rendering. Inserted values remain opaque. Errors are fail-fast and use stable diagnostic codes.
 
 ## Provenance-aware output path

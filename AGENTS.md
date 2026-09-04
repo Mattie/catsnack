@@ -17,6 +17,16 @@ Follow the applicable user and global agent instructions.
 
 Before changing domain or language semantics, review `CONCEPTS.md` and the applicable records in `docs/adr/`. Update them when shared terminology or a durable tradeoff changes.
 
+## Documentation
+
+Prefer ending our public-facing Markdown (README, changelog, ADRs, and explanatory docs/skills)
+with `<!-- 🐈{#raw} -->` on its own final nonblank line. Most of these documents discuss
+catsnack tags; raw mode lets examples show their actual spelling without escape doubling that
+could confuse readers or agents. Retain doubled prefixes when demonstrating escaping itself.
+Keep files that intentionally use active values, includes, or conditionals normally parsed.
+
 ## Testing
 
 Start feature or bug work from one Goal and two nearby companion Goals. Drive meaningful rules with Steer tests and parser mechanics with Unit tests. Keep the shared base64 corpus language-neutral and assert exact bytes or stable diagnostic codes.
+
+<!-- 🐈{#raw} -->

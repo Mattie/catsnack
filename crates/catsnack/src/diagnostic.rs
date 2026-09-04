@@ -56,6 +56,8 @@ pub enum DiagnosticCode {
     OutputIdentity,
     #[serde(rename = "E_OUTPUT_IO")]
     OutputIo,
+    #[serde(rename = "E_INPUT_IO")]
+    InputIo,
 }
 
 impl DiagnosticCode {
@@ -88,6 +90,7 @@ impl DiagnosticCode {
             Self::ValueType => "E_VALUE_TYPE",
             Self::OutputIdentity => "E_OUTPUT_IDENTITY",
             Self::OutputIo => "E_OUTPUT_IO",
+            Self::InputIo => "E_INPUT_IO",
         }
     }
 }

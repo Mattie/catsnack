@@ -10,6 +10,21 @@ Each source identity is read once into the immutable plan. Rendering performs no
 
 Optional and required include modifiers change only the treatment of a source that is genuinely absent. They do not weaken path validation, capability roots, link containment, cycle detection, permissions, encoding, or child parsing. A required include in an unselected conditional arm still fails during planning.
 
+## Raw sources and byte copying
+
+Raw source declarations are recognized before ordinary syntax scanning. Their
+bodies cannot request filesystem, environment, filling, or model authority;
+source opens, UTF-8 validation, source limits, and output limits still apply.
+The decision is local to that source, so a raw child does not disable parent
+processing. Supplying render context still follows the normal context rules.
+
+`catsnack cat INPUT` grants access to exactly the path the caller requests, or
+stdin, without following language-level includes. It streams arbitrary bytes
+without planner roots, decoding, or render limits. It accepts no render options
+or output-file option; shell redirection is controlled by the caller and can
+truncate a destination before catsnack starts. A copy failure may leave partial
+stdout. The existing optional CLI telemetry lifecycle also applies to `cat`.
+
 ## Values and expressions
 
 The context is one bounded JSON object. It cannot contain callables, host objects, cycles, non-string map keys, non-finite numbers, or the reserved top-level key `os`. MiniJinja receives only the plan's immutable three-boolean `os` object, `default`, strict undefined behavior, fuel, and recursion limits. The built-in is added after caller-context size enforcement. Conditions use MiniJinja truthiness; condition expressions after the first match and values in unselected bodies are not evaluated.
@@ -47,7 +62,7 @@ or response content. Fixed invocation bounds allow 16 recursive filling levels,
 256 filling expansions, and 16 chat fillings. Already-started authorized chat
 calls can still incur cost if a sibling call later fails.
 
-Conditional selection does not hide static authority. Planning discovers environment and filling references and reads includes from every arm before rendering. An unselected `chat.*` reference can therefore require `allow_chat=True` and incur authorized model work. Comments are the exception: their contents are lexically opaque and request no filesystem, environment, filling, or model authority.
+Conditional selection does not hide static authority. Planning discovers environment and filling references and reads includes from every arm before rendering. An unselected `chat.*` reference can therefore require `allow_chat=True` and incur authorized model work. Comments and raw source bodies are opaque and request no filesystem, environment, filling, or model authority.
 
 Target-OS selection changes rendered source, not planning authority. Every platform arm and its includes are still read and validated, and every static filling reference is still resolved. The three supported `os.*` references are handled by the frozen plan and require no external authority; unknown members remain undefined. A reserved-context collision is rejected before the optional Chatsnack adapter invokes filling resolution.
 

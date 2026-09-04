@@ -4,7 +4,7 @@ use catsnack::{
     CatsnackError, DiagnosticCode, FileRoot, Limits, Planner, SyntaxProfile, TargetOs, render,
 };
 use clap::error::ErrorKind;
-use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
+use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use serde_json::{Map, Value};
 use std::collections::HashSet;
 use std::ffi::OsString;
@@ -30,7 +30,15 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     /// Validate planning and rendering without committing output.
-    Check(CheckArgs),
+    Check(Box<CheckArgs>),
+    /// Copy one file or stdin to stdout without interpreting its bytes.
+    Cat(CatArgs),
+}
+
+#[derive(Args)]
+struct CatArgs {
+    /// Input file, or '-' for stdin.
+    input: PathBuf,
 }
 
 #[derive(Args)]
@@ -172,7 +180,24 @@ fn main() -> ExitCode {
 }
 
 fn run(arguments: Vec<OsString>) -> u8 {
-    let cli = match Cli::try_parse_from(arguments) {
+    let parsed = Cli::command()
+        .try_get_matches_from(arguments)
+        .and_then(|matches| {
+            // Root render flags must not be silently ignored by the raw-copy path.
+            if matches.subcommand_name() == Some("cat")
+                && matches.ids().any(|id| {
+                    matches.value_source(id.as_str())
+                        == Some(clap::parser::ValueSource::CommandLine)
+                })
+            {
+                return Err(Cli::command().error(
+                    ErrorKind::ArgumentConflict,
+                    "render options cannot be combined with cat",
+                ));
+            }
+            Cli::from_arg_matches(&matches)
+        });
+    let cli = match parsed {
         Ok(cli) => cli,
         Err(error) => {
             let exit_code = clap_exit_code(&error);
@@ -194,6 +219,7 @@ fn run(arguments: Vec<OsString>) -> u8 {
         .as_ref()
         .map(|command| match command {
             Command::Check(args) => args.common.diagnostic_format,
+            Command::Cat(_) => DiagnosticFormat::Human,
         })
         .unwrap_or(cli.render.common.diagnostic_format);
 
@@ -213,6 +239,7 @@ fn clap_exit_code(error: &clap::Error) -> u8 {
 fn dispatch(cli: Cli) -> Result<(), CatsnackError> {
     match cli.command {
         Some(Command::Check(args)) => execute(args.input, args.common, None, true),
+        Some(Command::Cat(args)) => cat_input(&args.input),
         None => execute(
             cli.render.input.expect("input validated by main"),
             cli.render.common,
@@ -220,6 +247,54 @@ fn dispatch(cli: Cli) -> Result<(), CatsnackError> {
             false,
         ),
     }
+}
+
+/// Stream raw input without decoding, planning, or applying render options.
+fn cat_input(input: &Path) -> Result<(), CatsnackError> {
+    let mut stdout = io::stdout().lock();
+    if input == Path::new("-") {
+        copy_raw(&mut io::stdin().lock(), &mut stdout)
+    } else {
+        let mut file = fs::File::open(input).map_err(|error| {
+            CatsnackError::new(
+                DiagnosticCode::InputIo,
+                format!("cannot open '{}': {error}", input.display()),
+            )
+        })?;
+        copy_raw(&mut file, &mut stdout)
+    }
+}
+
+/// Keep input and output failures distinct while using bounded copy memory.
+fn copy_raw(input: &mut impl Read, output: &mut impl Write) -> Result<(), CatsnackError> {
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let count = match input.read(&mut buffer) {
+            Ok(count) => count,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => {
+                return Err(CatsnackError::new(
+                    DiagnosticCode::InputIo,
+                    format!("cannot read input: {error}"),
+                ));
+            }
+        };
+        if count == 0 {
+            break;
+        }
+        output.write_all(&buffer[..count]).map_err(|error| {
+            CatsnackError::new(
+                DiagnosticCode::OutputIo,
+                format!("cannot write output: {error}"),
+            )
+        })?;
+    }
+    output.flush().map_err(|error| {
+        CatsnackError::new(
+            DiagnosticCode::OutputIo,
+            format!("cannot flush output: {error}"),
+        )
+    })
 }
 
 fn execute(
@@ -691,4 +766,44 @@ fn deduplicated_warnings<'a>(
         }
     }
     deduplicated
+}
+
+#[cfg(test)]
+mod raw_copy_tests {
+    use super::*;
+
+    struct FailingIo;
+    impl Read for FailingIo {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            Err(io::Error::other("input failure"))
+        }
+    }
+    impl Write for FailingIo {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            Err(io::Error::new(io::ErrorKind::BrokenPipe, "output failure"))
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Err(io::Error::other("flush failure"))
+        }
+    }
+
+    #[test]
+    fn copy_classifies_read_write_and_flush_errors() {
+        assert_eq!(
+            copy_raw(&mut FailingIo, &mut Vec::new()).unwrap_err().code,
+            DiagnosticCode::InputIo
+        );
+        assert_eq!(
+            copy_raw(&mut b"data".as_slice(), &mut FailingIo)
+                .unwrap_err()
+                .code,
+            DiagnosticCode::OutputIo
+        );
+        assert_eq!(
+            copy_raw(&mut b"".as_slice(), &mut FailingIo)
+                .unwrap_err()
+                .code,
+            DiagnosticCode::OutputIo
+        );
+    }
 }

@@ -12,6 +12,10 @@ _Avoid_: Template
 The source where one catsnack plan begins. A file entry uses its parent directory as the default capability root; an in-memory entry needs an explicit root for relative includes.
 _Avoid_: Root file
 
+**Raw source declaration**:
+An active-profile header or footer that makes the rest of that source literal. A plain first-line header takes precedence; otherwise a plain or HTML-comment footer on the last nonblank line is consumed. Raw bodies preserve prefix runs and contribute no parsed references or includes. Encoding, limits, frozen bytes, and provenance still apply.
+_Avoid_: Pre-escaped source (escaping normally changes prefix-run bytes)
+
 **Include**:
 A source reference declared inside another source. Its contents join the source tree and are parsed under the same syntax profile.
 _Avoid_: Import, inserted file

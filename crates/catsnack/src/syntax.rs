@@ -150,6 +150,16 @@ pub(crate) fn parse_source(
     conditional_arms: usize,
     conditional_depth: usize,
 ) -> Result<Vec<ParsedNode>, CatsnackError> {
+    if let Some(declaration) = raw_declaration_span(text, profile) {
+        return Ok([(0, declaration.start), (declaration.end, text.len())]
+            .into_iter()
+            .filter(|(start, end)| start < end)
+            .map(|(start, end)| ParsedNode::Literal {
+                text: text[start..end].to_owned(),
+                span: SourceSpan { start, end },
+            })
+            .collect());
+    }
     let prefix = profile.prefix();
     let mut items = Vec::new();
     let mut literal_start = 0;
@@ -291,6 +301,47 @@ pub(crate) fn parse_source(
 
     push_literal(&mut items, text, literal_start, text.len());
     build_conditionals(items, path, text, conditional_arms, conditional_depth)
+}
+
+/// Locate the one consumed declaration before any body syntax is interpreted.
+/// A header wins so everything after it, including a footer, remains literal.
+fn raw_declaration_span(text: &str, profile: SyntaxProfile) -> Option<SourceSpan> {
+    let (plain, hidden) = match profile {
+        SyntaxProfile::Unicode => ("🐈{#raw}", "<!-- 🐈{#raw} -->"),
+        SyntaxProfile::Ascii => ("CAT{#raw}", "<!-- CAT{#raw} -->"),
+    };
+    if text.starts_with(plain) {
+        if let Some(end) = declaration_line_end(text, plain.len()) {
+            return Some(SourceSpan { start: 0, end });
+        }
+    }
+
+    // Only trailing whitespace is scanned; ordinary body text needs no extra pass.
+    let content = text.trim_end_matches([' ', '\t', '\r', '\n']);
+    for marker in [plain, hidden] {
+        if let Some(before) = content.strip_suffix(marker) {
+            let start = before.len();
+            if start == 0 || matches!(text.as_bytes()[start - 1], b'\r' | b'\n') {
+                return declaration_line_end(text, content.len())
+                    .map(|end| SourceSpan { start, end });
+            }
+        }
+    }
+    None
+}
+
+/// Accept EOF or exactly one line terminator immediately after the marker.
+fn declaration_line_end(text: &str, offset: usize) -> Option<usize> {
+    let rest = &text[offset..];
+    if rest.starts_with("\r\n") {
+        Some(offset + 2)
+    } else if rest.starts_with(['\r', '\n']) {
+        Some(offset + 1)
+    } else if rest.is_empty() {
+        Some(offset)
+    } else {
+        None
+    }
 }
 
 fn marker_at(text: &str) -> Option<Marker> {
@@ -804,6 +855,28 @@ fn syntax_error(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn raw_declaration_ranges_exclude_only_metadata() {
+        for (source, start, end) in [
+            ("CAT{#raw}\r\nbody", 0, 11),
+            ("x\r\n<!-- CAT{#raw} -->\r\n \t\r\n", 3, 23),
+            ("x\nCAT{#raw}", 2, 11),
+        ] {
+            assert_eq!(
+                raw_declaration_span(source, SyntaxProfile::Ascii),
+                Some(SourceSpan { start, end })
+            );
+        }
+        assert_eq!(
+            raw_declaration_span("CAT{#raw} \n", SyntaxProfile::Ascii),
+            None
+        );
+        assert_eq!(
+            raw_declaration_span("CATCAT{#raw}", SyntaxProfile::Ascii),
+            None
+        );
+    }
 
     fn parse_fixture(source: &str) -> Result<Vec<ParsedNode>, CatsnackError> {
         parse_source(

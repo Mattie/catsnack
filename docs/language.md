@@ -17,6 +17,23 @@ With `name=Mattie`:
 
 The same prefix-run rule escapes includes, comment openers, and comment closers. Emitted literal text is never rescanned. Later source remains active, so nested examples must double each prefix that needs to survive.
 
+## Raw source declarations
+
+Before scanning ordinary markers, catsnack recognizes a source-local raw declaration under the active profile:
+
+| Placement | Unicode | ASCII |
+| --- | --- | --- |
+| First-line header or last-nonblank-line footer | `🐈{#raw}` | `CAT{#raw}` |
+| Hidden last-nonblank-line footer | `<!-- 🐈{#raw} -->` | `<!-- CAT{#raw} -->` |
+
+A plain header must occupy the first decoded line after an optional UTF-8 BOM. It takes precedence: its entire line and terminator are consumed, and every remaining byte is literal, including footer-looking text.
+
+Without a header, the last nonblank line may contain either footer spelling. Declaration lines allow no indentation, trailing spaces, or extra text; hidden footers require exactly the spaces shown. Blank lines after a footer may contain ASCII spaces and tabs. LF, CRLF, lone CR, and EOF without a terminator are accepted. Consume the declaration line and its own terminator only; preserve the preceding newline and every trailing blank-line byte. A declaration-only source renders empty.
+
+Raw bodies preserve all prefixes without escape collapsing, expansion, comment removal, syntax validation, or reference discovery. Other raw-looking markers within the body are literal. The rule applies separately to every included source, while its parent continues parsing normally. The inactive profile stays inert. Without a recognized declaration, ordinary parsing applies; misplaced or malformed active directives can fail with `E_SYNTAX`.
+
+UTF-8 validation, source and output limits, frozen bytes, and provenance still apply. Source limits include declaration bytes. Render events cover only preserved literal spans at their original decoded byte offsets. A hidden footer lets Markdown titles and YAML frontmatter remain first, and Markdown renderers hide the declaration. Existing escaped examples must be reviewed when migrating: raw mode preserves doubled prefixes.
+
 ## Values
 
 The value scanner balances `()`, `[]`, and `{}` outside single- and double-quoted strings. Newlines are allowed. The body is one MiniJinja 2.24 expression with:
@@ -41,7 +58,7 @@ Static reference discovery still reports `os.*` expressions from every condition
 
 ## Conditional sections
 
-`🐈{#if expression}` starts a conditional section. It can be followed by zero or more `🐈{#elif expression}` arms, one optional `🐈{#else}` arm, and one required `🐈{#endif}`. Directive keywords are lowercase and exact. Surrounding ASCII spaces and tabs inside the braces are allowed; `#if` and `#elif` require a non-empty expression. Any other cat-prefixed brace body whose trimmed text starts with `#` is a reserved control directive and fails with `E_SYNTAX`.
+`🐈{#if expression}` starts a conditional section. It can be followed by zero or more `🐈{#elif expression}` arms, one optional `🐈{#else}` arm, and one required `🐈{#endif}`. Directive keywords are lowercase and exact. Surrounding ASCII spaces and tabs inside the braces are allowed; `#if` and `#elif` require a non-empty expression. During ordinary parsing, any other cat-prefixed brace body whose trimmed text starts with `#` is a reserved control directive and fails with `E_SYNTAX`.
 
 Conditions use the same restricted MiniJinja environment as values, but all JSON-like result types participate in MiniJinja truthiness. catsnack evaluates conditions in source order and renders the first truthy arm, otherwise the fallback when present. An evaluated undefined condition emits `W_MISSING_ENTRY` and acts false; `default` can handle it without a warning. Conditions after a match and values in unselected bodies are not evaluated.
 
@@ -78,3 +95,12 @@ Every source must be UTF-8. One BOM is accepted only at offset zero of each sour
 The command is fail-fast for errors: CLI/context validation, local source parsing, depth-first include planning, static authority checks, value resolution, then depth-first rendering. Diagnostics and requested missing-entry warnings go to stderr. Successful stdout and file output receive no added newline.
 
 `INPUT` is a path or `-` for stdin. Plain stdin needs no filesystem root. Relative includes from stdin require `--root-dir`; named-root includes require their matching `--root NAME=PATH`. Usage failures exit 2. Planning, rendering, authority, and I/O failures exit 1.
+
+`catsnack cat INPUT` is a separate byte-copy command. It accepts one path or `-`
+for stdin, preserves BOMs and arbitrary non-UTF-8 bytes, and adds no newline. It
+accepts no render, limit, diagnostic-format, or output-file options, including
+render flags placed before `cat`. Input failures use `E_INPUT_IO`, output
+failures use `E_OUTPUT_IO`, and both exit 1; usage errors exit 2. A failure may
+leave partial stdout. Use `catsnack ./cat` to render a file named `cat`.
+
+<!-- 🐈{#raw} -->
