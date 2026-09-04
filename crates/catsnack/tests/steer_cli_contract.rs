@@ -363,7 +363,7 @@ fn caller_context_cannot_replace_the_builtin_os_object() {
         .failure()
         .stdout("")
         .stderr(predicate::str::contains("[E_CONTEXT]"))
-        .stderr(predicate::str::contains("reserved by Catsnack"));
+        .stderr(predicate::str::contains("reserved by catsnack"));
 }
 
 #[test]

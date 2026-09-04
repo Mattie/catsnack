@@ -1,4 +1,4 @@
-"""Native Catsnack planning and deterministic rendering."""
+"""Native catsnack planning and deterministic rendering."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from . import _native
 
 
 class CatsnackError(RuntimeError):
-    """A safe, structured Catsnack diagnostic."""
+    """A safe, structured catsnack diagnostic."""
 
     def __init__(self, code: str, message: str, diagnostic: Mapping[str, Any]):
         super().__init__(f"[{code}] {message}")
@@ -147,10 +147,10 @@ def _reject_reserved_context(context: Mapping[str, Any]) -> None:
     if "os" in context:
         raise CatsnackError(
             "E_CONTEXT",
-            "render context key 'os' is reserved by Catsnack",
+            "render context key 'os' is reserved by catsnack",
             {
                 "code": "E_CONTEXT",
-                "message": "render context key 'os' is reserved by Catsnack",
+                "message": "render context key 'os' is reserved by catsnack",
             },
         )
 
@@ -174,7 +174,7 @@ def _freeze_json_like(value: Any, active: set[int]) -> Any:
     if isinstance(value, int):
         if -(2**63) <= value <= 2**64 - 1:
             return value
-        raise ValueError("integer is outside Catsnack's JSON range")
+        raise ValueError("integer is outside catsnack's JSON range")
     if isinstance(value, float):
         if math.isfinite(value):
             return value
@@ -210,7 +210,7 @@ def _native_call(function, *args):
         return function(*args)
     except _native.CatsnackNativeError as error:
         code = "E_CONTEXT"
-        message = "native Catsnack operation failed"
+        message = "native catsnack operation failed"
         diagnostic: Mapping[str, Any] = {"code": code, "message": message}
         if len(error.args) >= 2:
             code, message = str(error.args[0]), str(error.args[1])

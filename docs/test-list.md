@@ -1,4 +1,4 @@
-# Catsnack 0.1 test list
+# catsnack 0.1 test list
 
 Story: render collision-heavy UTF-8 documents from explicit values, conditional source sections, comments, and recursive capability-rooted includes while ordinary braces stay inert.
 

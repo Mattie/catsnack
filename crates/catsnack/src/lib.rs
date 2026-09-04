@@ -1,4 +1,4 @@
-//! Deterministic, capability-rooted Catsnack planning and rendering.
+//! Deterministic, capability-rooted catsnack planning and rendering.
 
 mod diagnostic;
 mod limits;

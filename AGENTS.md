@@ -4,6 +4,8 @@ Follow the applicable user and global agent instructions.
 
 ## Product invariants
 
+- Write the product name as `catsnack` in prose, including headings and sentence starts. Preserve
+  language-conventional casing in PascalCase API types and uppercase environment variables.
 - Ordinary braces, doubled braces, JSON, Jinja, GitHub expressions, and the inactive profile stay inert.
 - One syntax profile applies to the entry and every include.
 - Inserted values remain opaque; included files are parsed as source.

@@ -7,7 +7,7 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false
-description = "Native Python bindings for Catsnack"
+description = "Native Python bindings for catsnack"
 
 [lib]
 name = "_native"

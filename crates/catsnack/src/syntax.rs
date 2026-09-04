@@ -3,7 +3,7 @@ use crate::{CatsnackError, DiagnosticCode, SourceLocation};
 use minijinja::{Environment, UndefinedBehavior};
 use serde::Serialize;
 
-/// Catsnack's one active marker profile for an invocation.
+/// catsnack's one active marker profile for an invocation.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum SyntaxProfile {
     #[default]
@@ -665,7 +665,7 @@ fn validate_expression_policy(
                 return Err(CatsnackError::new(
                     DiagnosticCode::Expression,
                     format!(
-                        "operator '{character}' is unavailable in Catsnack 0.1 because it can amplify allocations"
+                        "operator '{character}' is unavailable in catsnack 0.1 because it can amplify allocations"
                     ),
                 )
                 .at(location(

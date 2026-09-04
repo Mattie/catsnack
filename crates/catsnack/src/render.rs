@@ -66,7 +66,7 @@ pub fn render(plan: &Plan, context: &serde_json::Value) -> Result<Rendered, Cats
     if context_object.contains_key("os") {
         return Err(CatsnackError::new(
             DiagnosticCode::Context,
-            "render context key 'os' is reserved by Catsnack",
+            "render context key 'os' is reserved by catsnack",
         ));
     }
     let context_bytes = serde_json::to_vec(context).map_err(|error| {

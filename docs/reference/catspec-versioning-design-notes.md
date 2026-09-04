@@ -1,12 +1,12 @@
 # Catspec versioning design notes
 
-These notes preserve an option under consideration. Catsnack has not adopted a Catspec version declaration, a default-version policy, or mixed-version include behavior. `Catspec` is provisional language for a versioned source grammar and its rendering semantics; it is separate from the Catsnack package version.
+These notes preserve an option under consideration. catsnack has not adopted a Catspec version declaration, a default-version policy, or mixed-version include behavior. `Catspec` is provisional language for a versioned source grammar and its rendering semantics; it is separate from the catsnack package version.
 
 ## Candidate purpose and surface
 
-An optional declaration at the start of a source could pin that source when a document needs portable language semantics. Ordinary README files and prompt fragments could omit it and use the invoking Catsnack release's default. One candidate spelling uses the structural directive family, illustrated in the ASCII profile as `CAT{#catspec 1}`; the spelling remains part of the open design.
+An optional declaration at the start of a source could pin that source when a document needs portable language semantics. Ordinary README files and prompt fragments could omit it and use the invoking catsnack release's default. One candidate spelling uses the structural directive family, illustrated in the ASCII profile as `CAT{#catspec 1}`; the spelling remains part of the open design.
 
-A source declaration alone would not provide archival reproducibility. Reproducing historical behavior may also require pinning the Catsnack implementation, inputs, and invocation settings. A future implementation could reject a Catspec version it no longer supports rather than silently interpreting it as another version.
+A source declaration alone would not provide archival reproducibility. Reproducing historical behavior may also require pinning the catsnack implementation, inputs, and invocation settings. A future implementation could reject a Catspec version it no longer supports rather than silently interpreting it as another version.
 
 ## Candidate version islands across includes
 
@@ -34,7 +34,7 @@ Version islands appear compatible with deterministic planning if a plan freezes 
 
 - Does an absent declaration use the invoking release's default, a permanently frozen baseline, or another compatibility rule?
 - Which behavior belongs to Catspec: marker grammar only, or expression and rendering semantics as well?
-- How long must a Catsnack implementation retain older Catspec parsers, and how are unsupported pins reported?
+- How long must a catsnack implementation retain older Catspec parsers, and how are unsupported pins reported?
 - May one canonical source be parsed under multiple Catspec versions in one plan, or should that produce a version-collision error?
 - How do file declarations interact with CLI and library API selections?
 - What stable preamble grammar can locate a declaration before selecting a versioned parser?

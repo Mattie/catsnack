@@ -109,7 +109,7 @@ pub struct IncludeFrame {
     pub column: usize,
 }
 
-/// A Catsnack failure with safe, structured context.
+/// A catsnack failure with safe, structured context.
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Serialize)]
 pub struct CatsnackError {
     pub code: DiagnosticCode,

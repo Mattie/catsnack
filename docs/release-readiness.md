@@ -1,4 +1,4 @@
-# Catsnack 0.1 Git installation readiness
+# catsnack 0.1 Git installation readiness
 
 ## Implemented
 
@@ -12,7 +12,7 @@
 - ABI3 Python-wheel matrices with installation tests, checksums, notices, and
   GitHub Actions artifacts.
 
-All workspace packages use `publish = false`. Catsnack 0.1 does not publish a
+All workspace packages use `publish = false`. catsnack 0.1 does not publish a
 crate, native archive, installer, SBOM, attestation, or signed binary.
 Chatsnack 0.8.1 has been verified locally against the real adapter; hosted
 contract testing remains pending until that version is published.

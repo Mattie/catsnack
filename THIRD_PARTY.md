@@ -1,6 +1,6 @@
 # Third-party notices
 
-Catsnack's direct runtime components are pinned and reviewed before release.
+catsnack's direct runtime components are pinned and reviewed before release.
 
 | Component | Version | License | Role |
 | --- | --- | --- | --- |

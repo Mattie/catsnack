@@ -1,4 +1,4 @@
-# Catsnack 0.1 architecture
+# catsnack 0.1 architecture
 
 The native implementation is one Cargo package with a reusable `catsnack`
 library target and a `catsnack` binary target. The default `cli` feature builds
@@ -31,7 +31,7 @@ never reaches Chatsnack's private prompt-building methods. Chatsnack resolves
 each requested name through the same formatter and filling callbacks used by
 its normal Chat API.
 
-The scanner and conditional structure are Catsnack-owned. MiniJinja is confined to expression parsing and evaluation inside active value and condition nodes. Its only built-in data is the fixed `os` object, and it cannot see includes, files, process environment, clocks, randomness, loaders, templates, or network APIs.
+The scanner and conditional structure are catsnack-owned. MiniJinja is confined to expression parsing and evaluation inside active value and condition nodes. Its only built-in data is the fixed `os` object, and it cannot see includes, files, process environment, clocks, randomness, loaders, templates, or network APIs.
 
 ## Determinism boundary
 
@@ -41,7 +41,7 @@ A frozen plan plus the same JSON context and limits has the same ordered result.
 
 The core and Python `Rendered` value return flattened text and an ordered `RenderEvent` stream. Events carry node and parent IDs, event kind, source identity, byte span, request/resolution where applicable, and emitted text. Include events expose optional, standard, or required policy. A zero-text conditional event records `if`, zero-based `elif`, `else`, or no selection before the selected child events; its request is the selected condition expression when one exists. Comments and unselected-arm nodes emit no events. That boundary lets a future output sink preserve expansion provenance or emit separate Snackplatter items without reparsing flattened output.
 
-The 0.1 CLI emits only flattened text. Catsnack does not define a Snackplatter morsel schema, grouping policy, or publication protocol in this release.
+The 0.1 CLI emits only flattened text. catsnack does not define a Snackplatter morsel schema, grouping policy, or publication protocol in this release.
 
 ## Trust boundary
 

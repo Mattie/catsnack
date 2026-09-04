@@ -1,6 +1,6 @@
-# Catsnack
+# catsnack
 
-Catsnack assembles UTF-8 text from explicit values and recursive files while ordinary braces stay inert. Its rare marker is useful in Markdown, JSON, Jinja examples, GitHub expressions, prompts, and skill files that already use braces for other meanings.
+catsnack assembles UTF-8 text from explicit values and recursive files while ordinary braces stay inert. Its rare marker is useful in Markdown, JSON, Jinja examples, GitHub expressions, prompts, and skill files that already use braces for other meanings.
 
 ```text
 Hello 🐈{name}
@@ -9,7 +9,7 @@ Hello 🐈{name}
 
 ## Install from GitHub
 
-Catsnack requires Rust 1.85 or newer and Cargo. Install Rust with
+catsnack requires Rust 1.85 or newer and Cargo. Install Rust with
 [`rustup`](https://rustup.rs/) if `cargo --version` is unavailable. After this
 repository is available publicly at the URL below, install the current `main`
 branch:
@@ -69,7 +69,7 @@ One profile is active for the entire invocation.
 
 Conditional sections support ordered `#if`, `#elif`, optional `#else`, and matching `#endif` directives. The first MiniJinja-truthy arm renders. An undefined evaluated condition warns as `W_MISSING_ENTRY` and acts false; `default` can provide an explicit fallback.
 
-Catsnack provides immutable `os.windows`, `os.linux`, and `os.macos` booleans. Exactly one is true on a supported target; all three are false on an unsupported target, where an ordinary `#else` can supply generic instructions. The target defaults to the compiled host and `--target-os windows|linux|macos` deliberately cross-renders another platform:
+catsnack provides immutable `os.windows`, `os.linux`, and `os.macos` booleans. Exactly one is true on a supported target; all three are false on an unsupported target, where an ordinary `#else` can supply generic instructions. The target defaults to the compiled host and `--target-os windows|linux|macos` deliberately cross-renders another platform:
 
 ```text
 🐈{#if os.windows}
@@ -81,13 +81,13 @@ macOS instructions
 🐈{#endif}
 ```
 
-Ordinary `{name}`, `{{ name }}`, `{% if %}`, JSON objects, and the inactive Catsnack profile pass through unchanged. Included files inherit the selected profile. Inserted values are opaque and are never reparsed.
+Ordinary `{name}`, `{{ name }}`, `{% if %}`, JSON objects, and the inactive catsnack profile pass through unchanged. Included files inherit the selected profile. Inserted values are opaque and are never reparsed.
 
 An optional missing include is silent, a standard missing include is warning-capable, and a required missing include fails with `E_REQUIRED_INCLUDE`. Every conditional arm is planned before rendering, so includes and static references in an unselected arm still require their filesystem, environment, filling, or model authority.
 
 Missing standard includes and undefined evaluated expressions contribute no text and stay quiet during a normal render. Pass `-w` or `--warn-missing` to report selected-path warnings on stderr. The `check` command reports standard missing includes from every planned arm plus undefined expressions reached by rendering. The `default` filter still supplies its fallback before missing-value behavior applies.
 
-Values use a restricted MiniJinja 2.24 expression environment with strict undefined detection, the fixed `os` object, and the `default` filter. Catsnack 0.1 rejects `+`, `*`, and `~` outside string literals because those operators can amplify allocations before the output cap is checked. `-D enabled=false` supplies the truthy string `"false"`; use `--data` for typed booleans. See [the language contract](docs/language.md) for exact behavior.
+Values use a restricted MiniJinja 2.24 expression environment with strict undefined detection, the fixed `os` object, and the `default` filter. catsnack 0.1 rejects `+`, `*`, and `~` outside string literals because those operators can amplify allocations before the output cap is checked. `-D enabled=false` supplies the truthy string `"false"`; use `--data` for typed booleans. See [the language contract](docs/language.md) for exact behavior.
 
 ## Authority
 
@@ -101,7 +101,7 @@ Process environment values are unavailable until individually granted with `--al
 
 ## Local telemetry
 
-Catsnack can keep an opt-in local history of command invocations and their
+catsnack can keep an opt-in local history of command invocations and their
 normal exit status. Create `~/.catsnack/config.toml` to enable full capture:
 
 ```toml
@@ -164,4 +164,4 @@ crates.io and native binary publication remain disabled. See the
 
 ## License
 
-Catsnack is licensed under the [MIT License](LICENSE.md). Third-party terms are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+catsnack is licensed under the [MIT License](LICENSE.md). Third-party terms are listed in [THIRD_PARTY.md](THIRD_PARTY.md).

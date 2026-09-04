@@ -1,4 +1,4 @@
-# Catsnack 0.1 security model
+# catsnack 0.1 security model
 
 Template source and include strings may be hostile. Callers choose direct values, context files, roots, environment allowlists, limits, and output paths. Owners of approved roots, the operating system, the executable, and reviewed dependencies are trusted.
 

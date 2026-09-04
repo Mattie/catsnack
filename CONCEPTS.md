@@ -1,15 +1,15 @@
-# Catsnack
+# catsnack
 
-Catsnack is the domain of assembling bounded UTF-8 text from explicit source relationships and values while preserving the origin of rendered output.
+catsnack is the domain of assembling bounded UTF-8 text from explicit source relationships and values while preserving the origin of rendered output.
 
 ## Source and expansion
 
 **Source**:
-UTF-8 text that Catsnack parses for markers under the active syntax profile. An entry and every successfully included file are sources; inserted values are not.
+UTF-8 text that catsnack parses for markers under the active syntax profile. An entry and every successfully included file are sources; inserted values are not.
 _Avoid_: Template
 
 **Entry source**:
-The source where one Catsnack plan begins. A file entry uses its parent directory as the default capability root; an in-memory entry needs an explicit root for relative includes.
+The source where one catsnack plan begins. A file entry uses its parent directory as the default capability root; an in-memory entry needs an explicit root for relative includes.
 _Avoid_: Root file
 
 **Include**:
@@ -29,15 +29,15 @@ A scalar result taken from the render context and emitted as opaque text. Marker
 _Avoid_: Include value, template fragment
 
 **Syntax profile**:
-The one marker family active for an entry source and its entire include tree. Catsnack defines Unicode and ASCII profiles; the inactive profile remains literal text.
+The one marker family active for an entry source and its entire include tree. catsnack defines Unicode and ASCII profiles; the inactive profile remains literal text.
 _Avoid_: Per-file syntax, delimiter mode
 
 **Target OS**:
-The operating-system family whose platform-specific source should contribute to a rendered result. It normally matches the running Catsnack executable and can be selected deliberately for cross-rendering.
+The operating-system family whose platform-specific source should contribute to a rendered result. It normally matches the running catsnack executable and can be selected deliberately for cross-rendering.
 _Avoid_: Host OS when a caller selected another target
 
 **OS define**:
-A Catsnack-owned boolean that reports whether the target OS is one supported family. OS defines are part of expression evaluation and cannot be replaced by render context.
+A catsnack-owned boolean that reports whether the target OS is one supported family. OS defines are part of expression evaluation and cannot be replaced by render context.
 _Avoid_: Environment variable, caller define
 
 ## Planning and output
@@ -47,7 +47,7 @@ The bounded JSON-like object used to evaluate value expressions.
 _Avoid_: Context when the distinction from model context matters
 
 **Model context**:
-The input visible to a model, which may contain Catsnack output along with material from the surrounding harness. It is outside the Catsnack core.
+The input visible to a model, which may contain catsnack output along with material from the surrounding harness. It is outside the catsnack core.
 _Avoid_: Render context
 
 **Plan**:
@@ -65,5 +65,5 @@ _Avoid_: Morsel
 ## Authority
 
 **Capability root**:
-An approved directory boundary within which Catsnack may resolve and read sources. Entry and named roots grant filesystem authority independently of render-context and environment authority.
+An approved directory boundary within which catsnack may resolve and read sources. Entry and named roots grant filesystem authority independently of render-context and environment authority.
 _Avoid_: Search path, include path

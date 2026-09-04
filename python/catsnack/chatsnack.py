@@ -1,4 +1,4 @@
-"""Optional, lazy Chatsnack filling integration for Catsnack."""
+"""Optional, lazy Chatsnack filling integration for catsnack."""
 
 from __future__ import annotations
 

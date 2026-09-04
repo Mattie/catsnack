@@ -1,4 +1,4 @@
-# Catsnack 0.1 language contract
+# catsnack 0.1 language contract
 
 ## Profiles and prefix runs
 
@@ -35,15 +35,15 @@ Supported results are strings, null, booleans, integers, and finite floats. Stri
 
 The built-in `os` object has exactly three boolean members: `os.windows`, `os.linux`, and `os.macos`. For a supported target exactly one is true. On any other compiled target all three are false, so sources can use an ordinary `#else` for generic instructions.
 
-The target defaults to the operating system for which the Catsnack executable was compiled. `--target-os windows|linux|macos` selects another target deliberately; Rust uses `Planner::with_target_os`, and Python planning functions accept `target_os="windows"|"linux"|"macos"`. The selected target is frozen into the plan. A caller-supplied top-level `os` context key fails with `E_CONTEXT` and cannot replace or extend the built-in. The fixed object does not count against the caller context-byte limit.
+The target defaults to the operating system for which the catsnack executable was compiled. `--target-os windows|linux|macos` selects another target deliberately; Rust uses `Planner::with_target_os`, and Python planning functions accept `target_os="windows"|"linux"|"macos"`. The selected target is frozen into the plan. A caller-supplied top-level `os` context key fails with `E_CONTEXT` and cannot replace or extend the built-in. The fixed object does not count against the caller context-byte limit.
 
-Static reference discovery still reports `os.*` expressions from every conditional arm. Catsnack handles the three supported references internally; unknown members remain undefined, and none require environment, filling, filesystem, or model authority.
+Static reference discovery still reports `os.*` expressions from every conditional arm. catsnack handles the three supported references internally; unknown members remain undefined, and none require environment, filling, filesystem, or model authority.
 
 ## Conditional sections
 
 `🐈{#if expression}` starts a conditional section. It can be followed by zero or more `🐈{#elif expression}` arms, one optional `🐈{#else}` arm, and one required `🐈{#endif}`. Directive keywords are lowercase and exact. Surrounding ASCII spaces and tabs inside the braces are allowed; `#if` and `#elif` require a non-empty expression. Any other cat-prefixed brace body whose trimmed text starts with `#` is a reserved control directive and fails with `E_SYNTAX`.
 
-Conditions use the same restricted MiniJinja environment as values, but all JSON-like result types participate in MiniJinja truthiness. Catsnack evaluates conditions in source order and renders the first truthy arm, otherwise the fallback when present. An evaluated undefined condition emits `W_MISSING_ENTRY` and acts false; `default` can handle it without a warning. Conditions after a match and values in unselected bodies are not evaluated.
+Conditions use the same restricted MiniJinja environment as values, but all JSON-like result types participate in MiniJinja truthiness. catsnack evaluates conditions in source order and renders the first truthy arm, otherwise the fallback when present. An evaluated undefined condition emits `W_MISSING_ENTRY` and acts false; `default` can handle it without a warning. Conditions after a match and values in unselected bodies are not evaluated.
 
 Planning still parses every arm, discovers every static reference, and recursively resolves every include before rendering. Required missing sources, invalid child syntax, denied static environment references, and Chatsnack filling authority in an unselected arm can therefore fail or incur authorized work before branch selection.
 
@@ -51,7 +51,7 @@ Planning still parses every arm, discovers every static reference, and recursive
 
 `🐈?<relative/path.md>`, `🐈<relative/path.md>`, and `🐈!<relative/path.md>` are optional, standard, and required includes. They read source relative to the including file inside the same capability root. The same modifiers work with named-root requests such as `🐈?<%SKILLDIR%/path.md>`. Root names match `[A-Z][A-Z0-9_]*` and never read process environment variables.
 
-Include specs are static. Catsnack trims surrounding ASCII space and tab, uses `/` as the portable separator, and rejects empty paths, absolute paths, Windows drive prefixes, backslashes, NUL, and control characters. Capability-relative resolution decides whether `.` and `..` stay inside the root.
+Include specs are static. catsnack trims surrounding ASCII space and tab, uses `/` as the portable separator, and rejects empty paths, absolute paths, Windows drive prefixes, backslashes, NUL, and control characters. Capability-relative resolution decides whether `.` and `..` stay inside the root.
 
 Planning reads and parses every canonical source identity once, detects active-stack cycles, and freezes source bytes before rendering. Repeated include sites can reuse a frozen source. Rendering walks the selected plan depth-first in source order.
 

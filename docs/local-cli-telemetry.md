@@ -1,6 +1,6 @@
 # Local CLI telemetry design
 
-Catsnack's telemetry is an opt-in local command history. It records how the
+catsnack's telemetry is an opt-in local command history. It records how the
 command was invoked and how a normal process run finished. It has no network
 transport and is not an audit log.
 
@@ -10,7 +10,7 @@ which code, fields, and failure policies are genuinely shared.
 
 ## Configuration
 
-Each tool owns one predictable dot directory. Catsnack reads at most 1 MiB
+Each tool owns one predictable dot directory. catsnack reads at most 1 MiB
 from `~/.catsnack/config.toml` before parsing command arguments:
 
 ```toml
@@ -27,7 +27,7 @@ max_files = 5
   together with its numbered archives.
 - Malformed TOML, unsupported modes, invalid limits, an unresolved home
   directory, and filesystem failures disable telemetry for that invocation.
-- Other top-level sections and fields remain available for future Catsnack
+- Other top-level sections and fields remain available for future catsnack
   configuration.
 
 The telemetry path is `~/.catsnack/telemetry/`. On Windows, `~` is the current

@@ -16,7 +16,7 @@ impl Default for TargetOs {
 }
 
 impl TargetOs {
-    /// Return the operating system targeted by this compiled Catsnack binary.
+    /// Return the operating system targeted by this compiled catsnack binary.
     pub const fn current() -> Self {
         if cfg!(target_os = "windows") {
             Self::Windows

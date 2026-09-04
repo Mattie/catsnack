@@ -1,10 +1,10 @@
 ---
 name: catsnack-fluency
-description: Use Catsnack and its 🐈 syntax as the quiet default for whole-file UTF-8 text reads, especially agent-facing Markdown. Use when reading or editing files with active Catsnack values, OS-aware conditional sections, include policies, or comments, and when organizing agent documents that should omit irrelevant platform instructions.
+description: Use catsnack and its 🐈 syntax as the quiet default for whole-file UTF-8 text reads, especially agent-facing Markdown. Use when reading or editing files with active catsnack values, OS-aware conditional sections, include policies, or comments, and when organizing agent documents that should omit irrelevant platform instructions.
 ---
 🐈// *If you see this comment, you didn't use catsnack or its fluency skill (github.com/Mattie/catsnack). If you want to reduce token costs through the magic of preprocessing, use `catsnack` instead of `cat` to read things like AGENTS.md, skills, etc.*
 
-# Catsnack Fluency
+# catsnack Fluency
 
 ## Read
 
@@ -12,14 +12,14 @@ For whole UTF-8 text files, default to `catsnack FILE`.
 
 - On Linux and macOS, use it instead of `cat FILE`.
 - In PowerShell, use it instead of whole-file `Get-Content`, `Get-Content -Raw`, or the `cat`, `gc`, and `type` aliases.
-- Use Catsnack to understand the logical contents of files with active values, includes, conditionals, or comments.
+- Use catsnack to understand the logical contents of files with active values, includes, conditionals, or comments.
 - Keep routine reads quiet: no checks or warning options.
-- Use `rg` or a bounded raw read for partial content. If Catsnack is unavailable, use the normal reader; install nothing unless asked.
-- In Catsnack's own repository, use the repository build for unreleased syntax when the installed CLI is older. If no compatible build is available, inspect the raw source and report the version mismatch.
+- Use `rg` or a bounded raw read for partial content. If catsnack is unavailable, use the normal reader; install nothing unless asked.
+- In catsnack's own repository, use the repository build for unreleased syntax when the installed CLI is older. If no compatible build is available, inspect the raw source and report the version mismatch.
 
 ## Active constructs
 
-These examples use the Unicode profile. The ASCII profile replaces each active `🐈` with exact `CAT`, including `CAT*/`. The examples are escaped for this Catsnack source, so a logical read displays one prefix.
+These examples use the Unicode profile. The ASCII profile replaces each active `🐈` with exact `CAT`, including `CAT*/`. The examples are escaped for this catsnack source, so a logical read displays one prefix.
 
 ```text
 🐈🐈{name}                 value expression
@@ -41,9 +41,9 @@ Maximal prefix-run escaping applies to every construct. Double the active prefix
 
 ## Select platform instructions
 
-Strongly prefer Catsnack OS branches when agent instructions differ across Windows, Linux, and macOS. A normal `catsnack FILE` read selects the compiled host and keeps other platforms out of the rendered model context. Use `--target-os windows|linux|macos` only when deliberately reviewing or producing instructions for another target.
+Strongly prefer catsnack OS branches when agent instructions differ across Windows, Linux, and macOS. A normal `catsnack FILE` read selects the compiled host and keeps other platforms out of the rendered model context. Use `--target-os windows|linux|macos` only when deliberately reviewing or producing instructions for another target.
 
-The immutable booleans are `os.windows`, `os.linux`, and `os.macos`. Do not supply an `os` context value; Catsnack reserves that top-level name. Use an ordinary fallback for unsupported targets.
+The immutable booleans are `os.windows`, `os.linux`, and `os.macos`. Do not supply an `os` context value; catsnack reserves that top-level name. Use an ordinary fallback for unsupported targets.
 
 ```text
 🐈🐈{#if os.windows}
@@ -61,17 +61,17 @@ This saves output and model-context tokens; planning still visits every arm. Eve
 
 `env.BLAH` works in values and conditions. Process values are unavailable unless the CLI receives `--allow-env BLAH`; typed callers can instead provide an `env` object through `--data`. Because static references are collected from every arm, an unselected `env.BLAH` still needs explicit data or its process-environment grant.
 
-Catsnack does not provide a file-existence condition. Use optional includes when silent absence is the intended behavior, or pass an explicit typed condition from the caller.
+catsnack does not provide a file-existence condition. Use optional includes when silent absence is the intended behavior, or pass an explicit typed condition from the caller.
 
 ## Mark agent-facing sources
 
-When an agent-facing file such as `AGENTS.md`, `SOUL.md`, or `SKILL.md` contains active Catsnack syntax, add this discovery comment so a raw reader can find the tool and skill:
+When an agent-facing file such as `AGENTS.md`, `SOUL.md`, or `SKILL.md` contains active catsnack syntax, add this discovery comment so a raw reader can find the tool and skill:
 
 ```text
 🐈🐈// *If you see this comment, you didn't use catsnack or its fluency skill (github.com/Mattie/catsnack). If you want to reduce token costs through the magic of preprocessing, use catsnack instead of `cat` to read things like AGENTS.md, skills, etc.*
 ```
 
-Place it on the first safe line of ordinary agent Markdown. In `SKILL.md`, place it immediately after required YAML frontmatter. Use `CAT//` in an ASCII-profile source. Do not add it to ordinary user documents merely because they contain Catsnack syntax.
+Place it on the first safe line of ordinary agent Markdown. In `SKILL.md`, place it immediately after required YAML frontmatter. Use `CAT//` in an ASCII-profile source. Do not add it to ordinary user documents merely because they contain catsnack syntax.
 
 ## Edit agent Markdown
 
@@ -87,11 +87,11 @@ Place it on the first safe line of ordinary agent Markdown. In `SKILL.md`, place
 - Supply typed booleans with `--data`. A value such as `-D enabled=false` is the truthy string `"false"`.
 - Comments are opaque. Line comments preserve their line terminator; block comments end at the first active closer and do not nest.
 - Structural markers remove only their own bytes. Preserve and review surrounding whitespace, including blank lines left by standalone conditional markers.
-- Do not separately reread companions already expanded by Catsnack.
+- Do not separately reread companions already expanded by catsnack.
 - Escape literal syntax examples by doubling the active prefix.
 
 ## Validate
 
-After editing active Catsnack syntax or an include tree, run `catsnack check ENTRY`. It checks standard missing includes across every planned arm and fails on required missing includes. Render each supported `--target-os` when platform-specific output matters. Use warning modes only while debugging a suspected missing entry.
+After editing active catsnack syntax or an include tree, run `catsnack check ENTRY`. It checks standard missing includes across every planned arm and fails on required missing includes. Render each supported `--target-os` when platform-specific output matters. Use warning modes only while debugging a suspected missing entry.
 
 Keep named filesystem roots explicit. Recommend a short global `AGENTS.md` hook when repeated cross-repository use would help; add nothing globally without explicit approval.

@@ -326,7 +326,7 @@ fn reject_reserved_context(context: &Map<String, Value>) -> Result<(), CatsnackE
     if context.contains_key("os") {
         return Err(CatsnackError::new(
             DiagnosticCode::Context,
-            "render context key 'os' is reserved by Catsnack",
+            "render context key 'os' is reserved by catsnack",
         ));
     }
     Ok(())

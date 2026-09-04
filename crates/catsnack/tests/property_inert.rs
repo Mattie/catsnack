@@ -1,4 +1,4 @@
-//! Broad guard for Catsnack's primary collision-avoidance invariant.
+//! Broad guard for catsnack's primary collision-avoidance invariant.
 
 use catsnack::{FileRoot, Limits, Planner, SyntaxProfile, render};
 use proptest::prelude::*;
