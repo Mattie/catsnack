@@ -16,10 +16,9 @@ Story: render collision-heavy UTF-8 documents from explicit values, conditional 
 G1 through G5, G7, and G8 are green on the development host. G6 is green for isolated
 local and public-shaped Git installs; the real GitHub URL becomes the final
 gate after `main` is pushed. Hosted CI repeats command-level installation on
-Linux, macOS, and Windows. Chatsnack 0.8.1 is locally verified; its hosted
-real-resolver contract remains a release gate until that version is published.
-The current wheel legs keep the optional dependency absent and record the real
-integration as skipped.
+Linux, macOS, and Windows. Chatsnack 0.8.1 is locally verified, and the Ubuntu
+x64 leg in each wheel workflow installs that exact release and executes the
+real-resolver contract. Other wheel legs exercise the optional-dependency skip.
 
 ## Steer rules
 
