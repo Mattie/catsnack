@@ -1,4 +1,4 @@
-use catsnack::{CatsnackError, FileRoot, Limits, Plan, Planner, SyntaxProfile, render};
+use catsnack::{CatsnackError, FileRoot, Limits, Plan, Planner, SyntaxProfile, TargetOs, render};
 use pyo3::create_exception;
 use pyo3::exceptions::PyException;
 use pyo3::prelude::*;
@@ -55,32 +55,37 @@ impl PyPlan {
 }
 
 #[pyfunction]
-#[pyo3(signature = (entry_root, entry_relative, named_roots, profile, limits_json=None))]
+#[pyo3(signature = (entry_root, entry_relative, named_roots, profile, limits_json=None, target_os=None))]
 fn plan_file(
     entry_root: &str,
     entry_relative: &str,
     named_roots: Vec<(String, String)>,
     profile: &str,
     limits_json: Option<&str>,
+    target_os: Option<&str>,
 ) -> PyResult<PyPlan> {
     let limits = parse_limits(limits_json)?;
     let entry_root = FileRoot::entry(entry_root).map_err(native_error)?;
     let named_roots = open_named_roots(named_roots)?;
     let profile = parse_profile(profile)?;
+    let target_os = parse_target_os(target_os)?;
     let plan = Planner::new(entry_root, named_roots, profile, limits)
-        .and_then(|planner| planner.plan(entry_relative))
+        .map_err(native_error)?
+        .with_target_os(target_os)
+        .plan(entry_relative)
         .map_err(native_error)?;
     Ok(PyPlan { plan })
 }
 
 #[pyfunction]
-#[pyo3(signature = (source, entry_root, named_roots, profile, limits_json=None))]
+#[pyo3(signature = (source, entry_root, named_roots, profile, limits_json=None, target_os=None))]
 fn plan_text(
     source: &str,
     entry_root: Option<&str>,
     named_roots: Vec<(String, String)>,
     profile: &str,
     limits_json: Option<&str>,
+    target_os: Option<&str>,
 ) -> PyResult<PyPlan> {
     let limits = parse_limits(limits_json)?;
     let entry_root = entry_root
@@ -89,10 +94,27 @@ fn plan_text(
         .map_err(native_error)?;
     let named_roots = open_named_roots(named_roots)?;
     let profile = parse_profile(profile)?;
+    let target_os = parse_target_os(target_os)?;
     let plan = Planner::for_stdin(entry_root, named_roots, profile, limits)
-        .and_then(|planner| planner.plan_bytes(source.as_bytes()))
+        .map_err(native_error)?
+        .with_target_os(target_os)
+        .plan_bytes(source.as_bytes())
         .map_err(native_error)?;
     Ok(PyPlan { plan })
+}
+
+fn parse_target_os(target_os: Option<&str>) -> PyResult<TargetOs> {
+    match target_os {
+        None => Ok(TargetOs::current()),
+        Some("windows") => Ok(TargetOs::Windows),
+        Some("linux") => Ok(TargetOs::Linux),
+        Some("macos") => Ok(TargetOs::Macos),
+        Some(_) => Err(CatsnackNativeError::new_err((
+            "E_CONTEXT",
+            "target_os must be 'windows', 'linux', or 'macos'",
+            r#"{"code":"E_CONTEXT","message":"target_os must be 'windows', 'linux', or 'macos'"}"#,
+        ))),
+    }
 }
 
 fn open_named_roots(roots: Vec<(String, String)>) -> PyResult<Vec<FileRoot>> {

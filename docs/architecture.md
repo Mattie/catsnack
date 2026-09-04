@@ -6,9 +6,9 @@ the command; library-only consumers such as the Python extension disable it.
 Within that package, authority, planning, and rendering remain separate.
 
 1. The CLI optionally starts a best-effort local telemetry session before argument parsing.
-2. The CLI validates options, opens entry and named directory capabilities, and composes one bounded JSON context.
-3. The planner reads each canonical source identity once, removes lexical comments, builds structural conditional nodes, resolves includes beneath capabilities from every arm, detects cycles, gathers all static references, and freezes the graph.
-4. The renderer evaluates conditions and scalar values against that immutable graph and context. It selects the first truthy conditional arm, performs no source-file I/O, and appends each event only after checking the output bound.
+2. The CLI validates options, selects a target OS, opens entry and named directory capabilities, and composes one bounded JSON context.
+3. The planner reads each canonical source identity once, removes lexical comments, builds structural conditional nodes, resolves includes beneath capabilities from every arm, detects cycles, gathers all static references, and freezes the graph with the selected target OS.
+4. The renderer registers the plan's fixed `os` booleans, evaluates conditions and scalar values against that immutable graph and context, selects the first truthy conditional arm, performs no source-file I/O, and appends each event only after checking the output bound.
 5. The CLI commits successful output to stdout or replaces a destination through a same-directory temporary file, then records the normal process exit when telemetry is active.
 
 Local telemetry is confined to the binary target and its optional `cli`
@@ -31,11 +31,11 @@ never reaches Chatsnack's private prompt-building methods. Chatsnack resolves
 each requested name through the same formatter and filling callbacks used by
 its normal Chat API.
 
-The scanner and conditional structure are Catsnack-owned. MiniJinja is confined to expression parsing and evaluation inside active value and condition nodes. It starts from an empty environment and cannot see includes, files, process environment, clocks, randomness, loaders, templates, or network APIs.
+The scanner and conditional structure are Catsnack-owned. MiniJinja is confined to expression parsing and evaluation inside active value and condition nodes. Its only built-in data is the fixed `os` object, and it cannot see includes, files, process environment, clocks, randomness, loaders, templates, or network APIs.
 
 ## Determinism boundary
 
-A frozen plan plus the same JSON context and limits has the same ordered result. Source bytes, syntax profile, named-root resolutions, and expression-engine version are fixed before rendering. Inserted values remain opaque. Errors are fail-fast and use stable diagnostic codes.
+A frozen plan plus the same JSON context and limits has the same ordered result. Source bytes, syntax profile, target OS, named-root resolutions, and expression-engine version are fixed before rendering. Inserted values remain opaque. Errors are fail-fast and use stable diagnostic codes.
 
 ## Provenance-aware output path
 

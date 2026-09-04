@@ -17,6 +17,7 @@ struct Corpus {
 struct Case {
     id: String,
     syntax: String,
+    target_os: Option<String>,
     entry: String,
     files: BTreeMap<String, String>,
     #[serde(default)]
@@ -66,6 +67,9 @@ fn run_case(case: Case) {
         .arg(&case.syntax)
         .arg("--data")
         .arg(&context_path);
+    if let Some(target_os) = &case.target_os {
+        command.arg("--target-os").arg(target_os);
+    }
     for (name, relative) in &case.roots {
         command
             .arg("--root")

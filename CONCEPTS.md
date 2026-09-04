@@ -32,6 +32,14 @@ _Avoid_: Include value, template fragment
 The one marker family active for an entry source and its entire include tree. Catsnack defines Unicode and ASCII profiles; the inactive profile remains literal text.
 _Avoid_: Per-file syntax, delimiter mode
 
+**Target OS**:
+The operating-system family whose platform-specific source should contribute to a rendered result. It normally matches the running Catsnack executable and can be selected deliberately for cross-rendering.
+_Avoid_: Host OS when a caller selected another target
+
+**OS define**:
+A Catsnack-owned boolean that reports whether the target OS is one supported family. OS defines are part of expression evaluation and cannot be replaced by render context.
+_Avoid_: Environment variable, caller define
+
 ## Planning and output
 
 **Render context**:
@@ -43,7 +51,7 @@ The input visible to a model, which may contain Catsnack output along with mater
 _Avoid_: Render context
 
 **Plan**:
-An immutable source graph with fixed source bytes, identities, include relationships, static references, syntax profile, and limits.
+An immutable source graph with fixed source bytes, identities, include relationships, static references, syntax profile, target OS, and limits.
 _Avoid_: Template, cache
 
 **Rendered result**:

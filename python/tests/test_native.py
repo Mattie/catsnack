@@ -27,6 +27,66 @@ def test_plan_exposes_static_references_before_rendering():
     )
 
 
+@pytest.mark.parametrize(
+    ("target_os", "expected"),
+    [("windows", "W"), ("linux", "L"), ("macos", "M")],
+)
+def test_target_os_override_selects_frozen_builtin(target_os, expected):
+    source = (
+        "🐈{#if os.windows}W"
+        "🐈{#elif os.linux}L"
+        "🐈{#elif os.macos}M"
+        "🐈{#endif}"
+    )
+
+    planned = catsnack.plan_text(source, target_os=target_os)
+
+    assert planned.required_references == (
+        "os.windows",
+        "os.linux",
+        "os.macos",
+    )
+    assert planned.render().text == expected
+
+
+def test_reserved_os_context_fails_with_context_diagnostic():
+    planned = catsnack.plan_text("🐈{#if os.windows}W🐈{#endif}")
+
+    with pytest.raises(catsnack.CatsnackError) as caught:
+        planned.render({"os": {"windows": False}})
+
+    assert caught.value.code == "E_CONTEXT"
+
+
+def test_target_os_rejects_unsupported_public_names():
+    with pytest.raises(catsnack.CatsnackError) as caught:
+        catsnack.plan_text("plain", target_os="freebsd")
+
+    assert caught.value.code == "E_CONTEXT"
+
+
+def test_python_planning_defaults_to_the_native_extensions_host():
+    source = (
+        "🐈{#if os.windows}W"
+        "🐈{#elif os.linux}L"
+        "🐈{#elif os.macos}M"
+        "🐈{#endif}"
+    )
+    expected = {"win32": "W", "linux": "L", "darwin": "M"}[sys.platform]
+
+    assert catsnack.plan_text(source).render().text == expected
+
+
+def test_convenience_render_forwards_target_os(tmp_path):
+    source = tmp_path / "source.md"
+    source.write_text(
+        "🐈{#if os.windows}W🐈{#elif os.linux}L🐈{#endif}",
+        encoding="utf-8",
+    )
+
+    assert catsnack.render(source, target_os="windows").text == "W"
+
+
 def test_conditional_and_include_events_preserve_typed_provenance(tmp_path):
     source = (
         "🐈{#if primary}one"

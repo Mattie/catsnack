@@ -23,12 +23,21 @@ The value scanner balances `()`, `[]`, and `{}` outside single- and double-quote
 
 - strict undefined detection;
 - one registered filter, `default`;
+- one immutable built-in object, `os`;
 - an immutable JSON-like context;
 - fuel and recursion limits;
-- no globals, functions, methods, loaders, templates, time, randomness, environment access, or network access;
+- no other globals, functions, methods, loaders, templates, time, randomness, environment access, or network access;
 - no `+`, `*`, or `~` operator outside a string literal.
 
 Supported results are strings, null, booleans, integers, and finite floats. Strings are emitted raw; null is `null`; booleans are lowercase; numbers use stable JSON spelling. Collections, iterables, bytes, and host objects fail. An undefined expression emits no text after filters have had a chance to supply a value. Inserted strings remain opaque.
+
+## Target OS defines
+
+The built-in `os` object has exactly three boolean members: `os.windows`, `os.linux`, and `os.macos`. For a supported target exactly one is true. On any other compiled target all three are false, so sources can use an ordinary `#else` for generic instructions.
+
+The target defaults to the operating system for which the Catsnack executable was compiled. `--target-os windows|linux|macos` selects another target deliberately; Rust uses `Planner::with_target_os`, and Python planning functions accept `target_os="windows"|"linux"|"macos"`. The selected target is frozen into the plan. A caller-supplied top-level `os` context key fails with `E_CONTEXT` and cannot replace or extend the built-in. The fixed object does not count against the caller context-byte limit.
+
+Static reference discovery still reports `os.*` expressions from every conditional arm. Catsnack handles the three supported references internally; unknown members remain undefined, and none require environment, filling, filesystem, or model authority.
 
 ## Conditional sections
 
@@ -63,6 +72,8 @@ Every source must be UTF-8. One BOM is accepted only at offset zero of each sour
 ## CLI precedence
 
 `--data` supplies one typed JSON object. `-D KEY=VALUE` supplies top-level strings and wins over matching JSON keys. Consequently, `-D enabled=false` supplies the truthy string `"false"`; use a typed JSON boolean through `--data` or compare the string explicitly. Explicit `env` context wins over allowed process environment. An allowed missing process value stays undefined so `default` can handle it.
+
+`env.NAME` conditions follow the same authority rule as value expressions: put a typed `env` object in `--data`, or grant an individual process value with `--allow-env NAME`. The target-OS built-in is independent of process environment. A top-level `os` key from `--data` or `-D` is reserved and fails with `E_CONTEXT`.
 
 The command is fail-fast for errors: CLI/context validation, local source parsing, depth-first include planning, static authority checks, value resolution, then depth-first rendering. Diagnostics and requested missing-entry warnings go to stderr. Successful stdout and file output receive no added newline.
 

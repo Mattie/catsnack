@@ -4,7 +4,7 @@ from types import ModuleType
 
 import pytest
 
-from catsnack import CatsnackFillingError
+from catsnack import CatsnackError, CatsnackFillingError
 from catsnack.chatsnack import render
 
 
@@ -137,6 +137,38 @@ def test_comments_request_no_filling_authority(tmp_path, monkeypatch):
     result = asyncio.run(render(source))
 
     assert result == "safe"
+    assert "chatsnack" not in sys.modules
+
+
+def test_reserved_os_context_fails_before_filling_resolution(tmp_path, monkeypatch):
+    source = tmp_path / "source.md"
+    source.write_text("🐈{text.Voice}", encoding="utf-8")
+    calls = []
+
+    async def resolver(references, **kwargs):
+        calls.append((references, kwargs))
+        return {"text": {"Voice": "should not resolve"}}
+
+    monkeypatch.setitem(sys.modules, "chatsnack", fake_chatsnack(resolver))
+
+    with pytest.raises(CatsnackError) as caught:
+        asyncio.run(render(source, context={"os": {"windows": False}}))
+
+    assert getattr(caught.value, "code", None) == "E_CONTEXT"
+    assert calls == []
+
+
+def test_adapter_forwards_target_os_without_requesting_fillings(tmp_path, monkeypatch):
+    source = tmp_path / "source.md"
+    source.write_text(
+        "🐈{#if os.windows}W🐈{#elif os.linux}L🐈{#else}M🐈{#endif}",
+        encoding="utf-8",
+    )
+    monkeypatch.delitem(sys.modules, "chatsnack", raising=False)
+
+    result = asyncio.run(render(source, target_os="linux"))
+
+    assert result == "L"
     assert "chatsnack" not in sys.modules
 
 

@@ -1,6 +1,8 @@
 mod telemetry;
 
-use catsnack::{CatsnackError, DiagnosticCode, FileRoot, Limits, Planner, SyntaxProfile, render};
+use catsnack::{
+    CatsnackError, DiagnosticCode, FileRoot, Limits, Planner, SyntaxProfile, TargetOs, render,
+};
 use clap::error::ErrorKind;
 use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
 use serde_json::{Map, Value};
@@ -67,6 +69,10 @@ struct CommonArgs {
     #[arg(long, value_enum, default_value_t = SyntaxArg::Unicode)]
     syntax: SyntaxArg,
 
+    /// Render instructions for this operating system instead of the compiled host.
+    #[arg(long, value_enum)]
+    target_os: Option<TargetOsArg>,
+
     /// Widen the entry capability root.
     #[arg(long, value_name = "PATH")]
     root_dir: Option<PathBuf>,
@@ -129,6 +135,23 @@ impl From<SyntaxArg> for SyntaxProfile {
         match value {
             SyntaxArg::Unicode => Self::Unicode,
             SyntaxArg::Ascii => Self::Ascii,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum TargetOsArg {
+    Windows,
+    Linux,
+    Macos,
+}
+
+impl From<TargetOsArg> for TargetOs {
+    fn from(value: TargetOsArg) -> Self {
+        match value {
+            TargetOsArg::Windows => Self::Windows,
+            TargetOsArg::Linux => Self::Linux,
+            TargetOsArg::Macos => Self::Macos,
         }
     }
 }
@@ -208,6 +231,10 @@ fn execute(
     let report_missing = check || common.warn_missing;
     let diagnostic_format = common.diagnostic_format;
     let limits = common.limits.apply(Limits::default())?;
+    let target_os = common
+        .target_os
+        .map(TargetOs::from)
+        .unwrap_or_else(TargetOs::current);
     let current_dir = std::env::current_dir().map_err(|error| {
         CatsnackError::new(
             DiagnosticCode::Root,
@@ -228,6 +255,7 @@ fn execute(
             common.syntax.into(),
             limits.clone(),
         )?
+        .with_target_os(target_os)
         .plan_bytes(&bytes)?
     } else {
         let absolute_input = absolutize(&current_dir, &input);
@@ -258,11 +286,13 @@ fn execute(
             common.syntax.into(),
             limits.clone(),
         )?
+        .with_target_os(target_os)
         .plan(&entry_relative)?
     };
 
     let mut context = load_context(common.data.as_deref(), &limits)?;
     apply_definitions(&mut context, &common.define)?;
+    reject_reserved_context(&context)?;
     apply_environment(&plan, &mut context, &common.allow_env)?;
     let rendered = render(&plan, &Value::Object(context))?;
 
@@ -288,6 +318,16 @@ fn execute(
     }
     if report_missing {
         report_warnings(&rendered.warnings, diagnostic_format);
+    }
+    Ok(())
+}
+
+fn reject_reserved_context(context: &Map<String, Value>) -> Result<(), CatsnackError> {
+    if context.contains_key("os") {
+        return Err(CatsnackError::new(
+            DiagnosticCode::Context,
+            "render context key 'os' is reserved by Catsnack",
+        ));
     }
     Ok(())
 }

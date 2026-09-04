@@ -52,6 +52,7 @@ class Plan:
     def render(self, context: Mapping[str, Any] | None = None) -> Rendered:
         if context is not None and not isinstance(context, Mapping):
             raise TypeError("render context must be a mapping")
+        _reject_reserved_context({} if context is None else context)
         encoded = _encode_json(
             {} if context is None else context,
             "render context",
@@ -71,6 +72,7 @@ def plan(
     roots: Mapping[str, str | os.PathLike[str]] | None = None,
     profile: str = "unicode",
     limits: Mapping[str, int] | None = None,
+    target_os: str | None = None,
 ) -> Plan:
     """Plan one file under an explicit or minimally inferred entry root."""
 
@@ -88,6 +90,7 @@ def plan(
         _named_roots(roots),
         profile,
         _encode_json(limits, "limits") if limits is not None else None,
+        target_os,
     )
     return Plan(native_plan)
 
@@ -99,6 +102,7 @@ def plan_text(
     roots: Mapping[str, str | os.PathLike[str]] | None = None,
     profile: str = "unicode",
     limits: Mapping[str, int] | None = None,
+    target_os: str | None = None,
 ) -> Plan:
     """Plan in-memory text; relative includes require ``root_dir``."""
 
@@ -111,6 +115,7 @@ def plan_text(
         _named_roots(roots),
         profile,
         _encode_json(limits, "limits") if limits is not None else None,
+        target_os,
     )
     return Plan(native_plan)
 
@@ -136,6 +141,18 @@ def _named_roots(
         (name, os.path.abspath(os.fspath(path)))
         for name, path in roots.items()
     ]
+
+
+def _reject_reserved_context(context: Mapping[str, Any]) -> None:
+    if "os" in context:
+        raise CatsnackError(
+            "E_CONTEXT",
+            "render context key 'os' is reserved by Catsnack",
+            {
+                "code": "E_CONTEXT",
+                "message": "render context key 'os' is reserved by Catsnack",
+            },
+        )
 
 
 def _encode_json(value: Any, label: str) -> str:

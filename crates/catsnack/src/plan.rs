@@ -2,6 +2,7 @@ use crate::limits::checked_increment;
 use crate::syntax::{IncludePolicy, ParsedNode, location, parse_source};
 use crate::{
     CatsnackError, DiagnosticCode, IncludeFrame, Limits, SourceLocation, SourceSpan, SyntaxProfile,
+    TargetOs,
 };
 use cap_std::ambient_authority;
 use cap_std::fs::Dir;
@@ -140,6 +141,7 @@ pub struct Reference {
 pub struct Plan {
     pub(crate) root: PlannedSource,
     pub(crate) limits: Limits,
+    pub(crate) target_os: TargetOs,
     references: Vec<Reference>,
     source_paths: Vec<PathBuf>,
     warnings: Vec<CatsnackError>,
@@ -166,6 +168,7 @@ pub struct Planner {
     roots: BTreeMap<String, FileRoot>,
     profile: SyntaxProfile,
     limits: Limits,
+    target_os: TargetOs,
     cache: HashMap<SourceIdentity, Arc<Source>>,
     active: HashSet<SourceIdentity>,
     references: Vec<Reference>,
@@ -238,6 +241,7 @@ impl Planner {
             roots,
             profile,
             limits,
+            target_os: TargetOs::current(),
             cache: HashMap::new(),
             active: HashSet::new(),
             references: Vec::new(),
@@ -252,6 +256,12 @@ impl Planner {
         })
     }
 
+    /// Select the operating system whose frozen built-in defines this plan uses.
+    pub fn with_target_os(mut self, target_os: TargetOs) -> Self {
+        self.target_os = target_os;
+        self
+    }
+
     pub fn plan(mut self, entry_relative: impl AsRef<Path>) -> Result<Plan, CatsnackError> {
         let root = self
             .build_source(ENTRY_ROOT_ID, entry_relative.as_ref(), 1, None, &[], 0)
@@ -264,6 +274,7 @@ impl Planner {
         Ok(Plan {
             root,
             limits: self.limits,
+            target_os: self.target_os,
             references: self.references,
             source_paths: self.source_paths,
             warnings: self.warnings,
@@ -325,6 +336,7 @@ impl Planner {
         Ok(Plan {
             root,
             limits: self.limits,
+            target_os: self.target_os,
             references: self.references,
             source_paths: self.source_paths,
             warnings: self.warnings,

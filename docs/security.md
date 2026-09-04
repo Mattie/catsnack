@@ -12,7 +12,7 @@ Optional and required include modifiers change only the treatment of a source th
 
 ## Values and expressions
 
-The context is one bounded JSON object. It cannot contain callables, host objects, cycles, non-string map keys, or non-finite numbers. MiniJinja starts from an empty environment and receives only `default`, strict undefined behavior, fuel, and recursion limits. Conditions use MiniJinja truthiness; condition expressions after the first match and values in unselected bodies are not evaluated.
+The context is one bounded JSON object. It cannot contain callables, host objects, cycles, non-string map keys, non-finite numbers, or the reserved top-level key `os`. MiniJinja receives only the plan's immutable three-boolean `os` object, `default`, strict undefined behavior, fuel, and recursion limits. The built-in is added after caller-context size enforcement. Conditions use MiniJinja truthiness; condition expressions after the first match and values in unselected bodies are not evaluated.
 
 Operators `+`, `*`, and `~` are denied outside string literals because they can amplify a bounded input into a much larger intermediate allocation. The output sink enforces its byte limit before appending each event.
 
@@ -48,6 +48,8 @@ or response content. Fixed invocation bounds allow 16 recursive filling levels,
 calls can still incur cost if a sibling call later fails.
 
 Conditional selection does not hide static authority. Planning discovers environment and filling references and reads includes from every arm before rendering. An unselected `chat.*` reference can therefore require `allow_chat=True` and incur authorized model work. Comments are the exception: their contents are lexically opaque and request no filesystem, environment, filling, or model authority.
+
+Target-OS selection changes rendered source, not planning authority. Every platform arm and its includes are still read and validated, and every static filling reference is still resolved. The three supported `os.*` references are handled by the frozen plan and require no external authority; unknown members remain undefined. A reserved-context collision is rejected before the optional Chatsnack adapter invokes filling resolution.
 
 ## Core limits
 

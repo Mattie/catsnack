@@ -163,6 +163,28 @@
       },
       "context": {},
       "expected_error": "E_SYNTAX"
+    },
+    {
+      "id": "conditionals.unicode-target-os-override",
+      "syntax": "unicode",
+      "target_os": "macos",
+      "entry": "entry.md",
+      "files": {
+        "entry.md": "8J+QiHsjaWYgb3Mud2luZG93c31X8J+QiHsjZWxpZiBvcy5saW51eH1M8J+QiHsjZWxpZiBvcy5tYWNvc31N8J+QiHsjZW5kaWZ9"
+      },
+      "context": {},
+      "expected_output": "TQ=="
+    },
+    {
+      "id": "conditionals.ascii-target-os-override",
+      "syntax": "ascii",
+      "target_os": "windows",
+      "entry": "entry.md",
+      "files": {
+        "entry.md": "Q0FUeyNpZiBvcy53aW5kb3dzfVdDQVR7I2VsaWYgb3MubGludXh9TENBVHsjZWxpZiBvcy5tYWNvc31NQ0FUeyNlbmRpZn0="
+      },
+      "context": {},
+      "expected_output": "Vw=="
     }
   ]
 }

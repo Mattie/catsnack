@@ -348,6 +348,25 @@ fn direct_values_override_json_and_explicit_env_overrides_the_process() {
 }
 
 #[test]
+fn caller_context_cannot_replace_the_builtin_os_object() {
+    let temp = tempfile::tempdir().expect("temporary root");
+    let entry = temp.path().join("entry.md");
+    let data = temp.path().join("context.json");
+    fs::write(&entry, "🐈{#if os.windows}windows🐈{#endif}").expect("entry");
+    fs::write(&data, r#"{"os":{"windows":false}}"#).expect("context");
+
+    let (mut command, _home) = support::isolated_catsnack();
+    command.arg(entry).arg("--data").arg(data);
+
+    command
+        .assert()
+        .failure()
+        .stdout("")
+        .stderr(predicate::str::contains("[E_CONTEXT]"))
+        .stderr(predicate::str::contains("reserved by Catsnack"));
+}
+
+#[test]
 fn an_allowed_absent_environment_value_can_use_default() {
     let temp = tempfile::tempdir().expect("temporary root");
     let entry = temp.path().join("entry.md");

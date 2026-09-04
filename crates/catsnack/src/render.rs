@@ -57,10 +57,16 @@ pub struct Rendered {
 
 /// Render a frozen plan from one JSON object.
 pub fn render(plan: &Plan, context: &serde_json::Value) -> Result<Rendered, CatsnackError> {
-    if !context.is_object() {
-        return Err(CatsnackError::new(
+    let context_object = context.as_object().ok_or_else(|| {
+        CatsnackError::new(
             DiagnosticCode::LimitContext,
             "render context must be a JSON object",
+        )
+    })?;
+    if context_object.contains_key("os") {
+        return Err(CatsnackError::new(
+            DiagnosticCode::Context,
+            "render context key 'os' is reserved by Catsnack",
         ));
     }
     let context_bytes = serde_json::to_vec(context).map_err(|error| {
@@ -80,9 +86,13 @@ pub fn render(plan: &Plan, context: &serde_json::Value) -> Result<Rendered, Cats
         ));
     }
 
-    let environment = expression_environment(
+    let mut environment = expression_environment(
         plan.limits.expression_fuel,
         plan.limits.expression_recursion,
+    );
+    environment.add_global(
+        "os",
+        minijinja::Value::from_serialize(plan.target_os.defines()),
     );
     let mut state = RenderState {
         environment,

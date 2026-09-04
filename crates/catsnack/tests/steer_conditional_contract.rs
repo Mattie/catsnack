@@ -2,7 +2,7 @@
 
 use catsnack::{
     ConditionalSelection, DiagnosticCode, FileRoot, IncludePolicy, Limits, Planner,
-    RenderEventKind, SyntaxProfile, render,
+    RenderEventKind, SyntaxProfile, TargetOs, render,
 };
 use serde_json::json;
 use std::fs;
@@ -93,6 +93,129 @@ fn planning_collects_every_arm_but_rendering_stops_after_the_first_match() {
     .expect("first arm");
     assert_eq!(rendered.text, "first");
     assert!(rendered.warnings.is_empty());
+}
+
+#[test]
+fn frozen_os_defines_select_exactly_one_supported_target_or_the_fallback() {
+    let source = concat!(
+        "🐈{#if os.windows}windows",
+        "🐈{#elif os.linux}linux",
+        "🐈{#elif os.macos}macos",
+        "🐈{#else}other",
+        "🐈{#endif}",
+    );
+    let cases = [
+        (TargetOs::Windows, "windows", "os.windows"),
+        (TargetOs::Linux, "linux", "os.linux"),
+        (TargetOs::Macos, "macos", "os.macos"),
+        (TargetOs::Other, "other", ""),
+    ];
+
+    for (target, expected_text, expected_request) in cases {
+        let plan = plan_text_for_target(source, target);
+        let references: Vec<_> = plan
+            .required_references()
+            .iter()
+            .map(|reference| reference.name.as_str())
+            .collect();
+        assert_eq!(references, ["os.windows", "os.linux", "os.macos"]);
+
+        let rendered = render(&plan, &json!({})).expect("render OS target");
+        assert_eq!(rendered.text, expected_text);
+        assert_eq!(
+            rendered.events[0].request.as_deref().unwrap_or_default(),
+            expected_request
+        );
+        assert!(rendered.warnings.is_empty());
+    }
+}
+
+#[test]
+fn planner_defaults_to_the_compiled_host_without_charging_context_bytes_for_os() {
+    let source = concat!(
+        "🐈{#if os.windows}windows",
+        "🐈{#elif os.linux}linux",
+        "🐈{#elif os.macos}macos",
+        "🐈{#else}other",
+        "🐈{#endif}",
+    );
+    let expected = match TargetOs::current() {
+        TargetOs::Windows => "windows",
+        TargetOs::Linux => "linux",
+        TargetOs::Macos => "macos",
+        TargetOs::Other => "other",
+    };
+    let limits = Limits {
+        context_json_bytes: 2,
+        ..Limits::default()
+    };
+    let temp = tempfile::tempdir().expect("temporary root");
+    fs::write(temp.path().join("entry.md"), source).expect("entry fixture");
+    let plan = Planner::new(
+        FileRoot::entry(temp.path()).expect("entry root"),
+        [],
+        SyntaxProfile::Unicode,
+        limits,
+    )
+    .expect("planner")
+    .plan("entry.md")
+    .expect("plan");
+
+    let rendered = render(&plan, &json!({})).expect("render host default");
+    assert_eq!(rendered.text, expected);
+}
+
+#[test]
+fn every_os_include_is_planned_but_only_the_selected_source_renders() {
+    let temp = tempfile::tempdir().expect("temporary root");
+    fs::write(
+        temp.path().join("entry.md"),
+        concat!(
+            "🐈{#if os.windows}🐈!<windows.md>",
+            "🐈{#elif os.linux}🐈!<linux.md>",
+            "🐈{#elif os.macos}🐈!<macos.md>",
+            "🐈{#endif}",
+        ),
+    )
+    .expect("entry fixture");
+    for (name, text) in [
+        ("windows.md", "windows"),
+        ("linux.md", "linux"),
+        ("macos.md", "macos"),
+    ] {
+        fs::write(temp.path().join(name), text).expect("OS fixture");
+    }
+
+    let plan = Planner::new(
+        FileRoot::entry(temp.path()).expect("entry root"),
+        [],
+        SyntaxProfile::Unicode,
+        Limits::default(),
+    )
+    .expect("planner")
+    .with_target_os(TargetOs::Linux)
+    .plan("entry.md")
+    .expect("plan");
+    assert_eq!(plan.source_paths().len(), 4);
+
+    let rendered = render(&plan, &json!({})).expect("render selected source");
+    assert_eq!(rendered.text, "linux");
+    assert_eq!(
+        rendered
+            .events
+            .iter()
+            .filter(|event| event.kind == RenderEventKind::Include)
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn caller_context_cannot_replace_the_frozen_os_object() {
+    let plan = plan_text_for_target("🐈{#if os.windows}yes🐈{#endif}", TargetOs::Windows);
+    let error =
+        render(&plan, &json!({"os": {"windows": false}})).expect_err("reserved context must fail");
+    assert_eq!(error.code, DiagnosticCode::Context);
 }
 
 #[test]
@@ -198,6 +321,10 @@ fn optional_policy_suppresses_only_a_genuinely_missing_source() {
 }
 
 fn plan_text(source: &str) -> catsnack::Plan {
+    plan_text_for_target(source, TargetOs::current())
+}
+
+fn plan_text_for_target(source: &str, target_os: TargetOs) -> catsnack::Plan {
     let temp = tempfile::tempdir().expect("temporary root");
     fs::write(temp.path().join("entry.md"), source).expect("entry fixture");
     Planner::new(
@@ -207,6 +334,7 @@ fn plan_text(source: &str) -> catsnack::Plan {
         Limits::default(),
     )
     .expect("planner")
+    .with_target_os(target_os)
     .plan("entry.md")
     .expect("plan")
 }

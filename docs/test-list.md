@@ -11,7 +11,7 @@ Story: render collision-heavy UTF-8 documents from explicit values, conditional 
 - `G5_FILLING_AUTHORITY`: explicit values bypass lookup, recursive text is bounded, and transitive chat work is denied before source access unless granted.
 - `G6_GIT_INSTALL`: the merged package installs from an exact GitHub commit and its command renders successfully from a fresh process `PATH`.
 - `G7_LOCAL_TELEMETRY`: an opted-in native command records a full local start/finish lifecycle while retaining bounded text logs.
-- `G8_CONDITIONAL_SOURCE`: the native CLI renders nested conditionals, include policies, and comments byte-for-byte.
+- `G8_CONDITIONAL_SOURCE`: the native CLI renders nested conditionals, frozen target-OS branches, include policies, and comments byte-for-byte.
 
 G1 through G5, G7, and G8 are green on the development host. G6 is green for isolated
 local and public-shaped Git installs; the real GitHub URL becomes the final
@@ -25,6 +25,7 @@ real-resolver contract. Other wheel legs exercise the optional-dependency skip.
 - scanner handles Unicode/ASCII profiles, maximal prefix runs, nested delimiters, non-nesting comments, structural directives, and value opacity;
 - expression environment exposes only strict JSON-like values plus `default`;
 - conditional rendering uses MiniJinja truthiness, first-match selection, selected-path warnings, and typed provenance;
+- target-OS defines are immutable, frozen into plans, host-defaulted on every CI platform, cross-renderable through every API, and free of caller-context byte accounting;
 - include planning covers every conditional arm, is depth-first, cached, bounded, cycle-aware, and frozen before rendering;
 - conditional limits guard both per-source AST construction and the expanded include graph;
 - optional, standard, and required include policies vary only genuine missing-source behavior;

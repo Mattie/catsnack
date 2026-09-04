@@ -47,6 +47,7 @@ cargo install --git https://github.com/Mattie/catsnack.git --rev <COMMIT> --lock
 catsnack prompt.md -D name=Mattie
 catsnack prompt.md --warn-missing
 catsnack check prompt.md --data context.json
+catsnack instructions.md --target-os windows
 ```
 
 ## Syntax
@@ -66,13 +67,25 @@ One profile is active for the entire invocation.
 
 Conditional sections support ordered `#if`, `#elif`, optional `#else`, and matching `#endif` directives. The first MiniJinja-truthy arm renders. An undefined evaluated condition warns as `W_MISSING_ENTRY` and acts false; `default` can provide an explicit fallback.
 
+Catsnack provides immutable `os.windows`, `os.linux`, and `os.macos` booleans. Exactly one is true on a supported target; all three are false on an unsupported target, where an ordinary `#else` can supply generic instructions. The target defaults to the compiled host and `--target-os windows|linux|macos` deliberately cross-renders another platform:
+
+```text
+🐈{#if os.windows}
+PowerShell instructions
+🐈{#elif os.linux}
+Linux instructions
+🐈{#elif os.macos}
+macOS instructions
+🐈{#endif}
+```
+
 Ordinary `{name}`, `{{ name }}`, `{% if %}`, JSON objects, and the inactive Catsnack profile pass through unchanged. Included files inherit the selected profile. Inserted values are opaque and are never reparsed.
 
 An optional missing include is silent, a standard missing include is warning-capable, and a required missing include fails with `E_REQUIRED_INCLUDE`. Every conditional arm is planned before rendering, so includes and static references in an unselected arm still require their filesystem, environment, filling, or model authority.
 
 Missing standard includes and undefined evaluated expressions contribute no text and stay quiet during a normal render. Pass `-w` or `--warn-missing` to report selected-path warnings on stderr. The `check` command reports standard missing includes from every planned arm plus undefined expressions reached by rendering. The `default` filter still supplies its fallback before missing-value behavior applies.
 
-Values use a restricted MiniJinja 2.24 expression environment with strict undefined detection and the `default` filter. Catsnack 0.1 rejects `+`, `*`, and `~` outside string literals because those operators can amplify allocations before the output cap is checked. `-D enabled=false` supplies the truthy string `"false"`; use `--data` for typed booleans. See [the language contract](docs/language.md) for exact behavior.
+Values use a restricted MiniJinja 2.24 expression environment with strict undefined detection, the fixed `os` object, and the `default` filter. Catsnack 0.1 rejects `+`, `*`, and `~` outside string literals because those operators can amplify allocations before the output cap is checked. `-D enabled=false` supplies the truthy string `"false"`; use `--data` for typed booleans. See [the language contract](docs/language.md) for exact behavior.
 
 ## Authority
 
@@ -117,7 +130,7 @@ dependencies stay out of Python-only builds:
 ```python
 from catsnack import plan
 
-document = plan("prompt.md")
+document = plan("prompt.md", target_os="linux")
 print(document.required_references)
 print(document.render({"name": "Mattie"}).text)
 ```

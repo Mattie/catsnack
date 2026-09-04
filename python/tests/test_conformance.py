@@ -28,6 +28,7 @@ def test_python_binding_matches_shared_conformance_corpus(case, tmp_path):
             tmp_path / case["entry"],
             roots=roots,
             profile=case["syntax"],
+            target_os=case.get("target_os"),
         ).render(case.get("context", {}))
     except catsnack.CatsnackError as error:
         if expected_error is None:

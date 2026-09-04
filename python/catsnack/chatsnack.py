@@ -7,7 +7,7 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
-from . import CatsnackFillingError, Plan, Rendered, plan
+from . import CatsnackFillingError, Plan, Rendered, _reject_reserved_context, plan
 
 
 _STATIC_FILLING_REFERENCE = re.compile(
@@ -24,6 +24,7 @@ async def render(
     root_dir=None,
     roots=None,
     limits: Mapping[str, int] | None = None,
+    target_os: str | None = None,
     **variables: Any,
 ) -> str:
     """Resolve marked fillings, freeze the context, and return flat text."""
@@ -36,6 +37,7 @@ async def render(
         root_dir=root_dir,
         roots=roots,
         limits=limits,
+        target_os=target_os,
         **variables,
     )
     return rendered.text
@@ -50,18 +52,21 @@ async def render_result(
     root_dir=None,
     roots=None,
     limits: Mapping[str, int] | None = None,
+    target_os: str | None = None,
     **variables: Any,
 ) -> Rendered:
     """Return text plus provenance after one bounded filling phase."""
 
+    frozen_context = _merge_explicit_context(context, variables)
+    _reject_reserved_context(frozen_context)
     native_plan = plan(
         path,
         profile=profile,
         root_dir=root_dir,
         roots=roots,
         limits=limits,
+        target_os=target_os,
     )
-    frozen_context = _merge_explicit_context(context, variables)
     references = _adapter_references(native_plan, frozen_context)
     if references:
         resolved = await _resolve(
