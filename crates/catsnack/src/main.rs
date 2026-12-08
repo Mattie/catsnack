@@ -43,11 +43,16 @@ struct CatArgs {
 
 #[derive(Args)]
 struct RenderArgs {
-    /// Entry source file, or '-' for stdin.
-    input: Option<PathBuf>,
+    /// Entry files in reading order. A non-final body missing its final LF gets one. Use '-' alone for stdin.
+    #[arg(value_name = "INPUT")]
+    inputs: Vec<PathBuf>,
 
     #[command(flatten)]
     common: CommonArgs,
+
+    /// Print a path header before each rendered input on stdout.
+    #[arg(long, conflicts_with = "output")]
+    label: bool,
 
     /// Atomically replace this output after a successful render.
     #[arg(short = 'o', long)]
@@ -195,6 +200,12 @@ fn run(arguments: Vec<OsString>) -> u8 {
                     "render options cannot be combined with cat",
                 ));
             }
+            if matches.subcommand_name() == Some("check") && matches.get_flag("label") {
+                return Err(Cli::command().error(
+                    ErrorKind::ArgumentConflict,
+                    "--label requires rendered output",
+                ));
+            }
             Cli::from_arg_matches(&matches)
         });
     let cli = match parsed {
@@ -205,7 +216,7 @@ fn run(arguments: Vec<OsString>) -> u8 {
             return exit_code;
         }
     };
-    if cli.command.is_none() && cli.render.input.is_none() {
+    if cli.command.is_none() && cli.render.inputs.is_empty() {
         let error = Cli::command().error(
             ErrorKind::MissingRequiredArgument,
             "the following required argument was not provided: <INPUT>",
@@ -213,6 +224,16 @@ fn run(arguments: Vec<OsString>) -> u8 {
         let exit_code = clap_exit_code(&error);
         let _ = error.print();
         return exit_code;
+    }
+    if cli.render.inputs.len() > 1
+        && (cli.render.output.is_some() || cli.render.inputs.iter().any(|p| p == Path::new("-")))
+    {
+        let error = Cli::command().error(
+            ErrorKind::ArgumentConflict,
+            "stdin and -o each require a single input",
+        );
+        let _ = error.print();
+        return 2;
     }
     let format = cli
         .command
@@ -238,13 +259,14 @@ fn clap_exit_code(error: &clap::Error) -> u8 {
 
 fn dispatch(cli: Cli) -> Result<(), CatsnackError> {
     match cli.command {
-        Some(Command::Check(args)) => execute(args.input, args.common, None, true),
+        Some(Command::Check(args)) => execute(&[args.input], args.common, None, true, false),
         Some(Command::Cat(args)) => cat_input(&args.input),
         None => execute(
-            cli.render.input.expect("input validated by main"),
+            &cli.render.inputs,
             cli.render.common,
             cli.render.output,
             false,
+            cli.render.label,
         ),
     }
 }
@@ -298,14 +320,83 @@ fn copy_raw(input: &mut impl Read, output: &mut impl Write) -> Result<(), Catsna
 }
 
 fn execute(
-    input: PathBuf,
+    inputs: &[PathBuf],
     common: CommonArgs,
     output: Option<PathBuf>,
     check: bool,
+    label: bool,
 ) -> Result<(), CatsnackError> {
-    let report_missing = check || common.warn_missing;
-    let diagnostic_format = common.diagnostic_format;
     let limits = common.limits.apply(Limits::default())?;
+    let mut context = load_context(common.data.as_deref(), &limits)?;
+    apply_definitions(&mut context, &common.define)?;
+    reject_reserved_context(&context)?;
+    apply_identity_defaults(&mut context)?;
+    let mut context = Value::Object(context);
+    for (index, input) in inputs.iter().enumerate() {
+        let plan = plan_input(input, &common, &limits)?;
+        apply_environment(
+            &plan,
+            context.as_object_mut().expect("CLI context is an object"),
+            &common.allow_env,
+        )?;
+        let rendered = render(&plan, &context)?;
+        if check {
+            let warnings =
+                deduplicated_warnings(plan.warnings().iter().chain(rendered.warnings.iter()));
+            report_warnings(&warnings, common.diagnostic_format);
+            return Ok(());
+        }
+        if let Some(destination) = &output {
+            ensure_output_is_distinct(destination, plan.source_paths())?;
+            atomic_write(destination, rendered.text.as_bytes())?;
+        } else {
+            if label {
+                let path = serde_json::to_string(&input.to_string_lossy())
+                    .expect("strings always serialize");
+                write_stdout(format!("--- {path} ---\n").as_bytes())?;
+            }
+            write_stdout(rendered.text.as_bytes())?;
+            if index + 1 < inputs.len() && !rendered.text.ends_with('\n') {
+                write_stdout(b"\n")?;
+            }
+        }
+        if common.warn_missing {
+            report_warnings(&rendered.warnings, common.diagnostic_format);
+        }
+    }
+    Ok(())
+}
+
+fn apply_identity_defaults(context: &mut Map<String, Value>) -> Result<(), CatsnackError> {
+    for (key, variable) in [
+        ("agent_harness", "CATSNACK_AGENT_HARNESS"),
+        ("agent_orchestrator", "CATSNACK_AGENT_ORCHESTRATOR"),
+        ("agent_model", "CATSNACK_AGENT_MODEL"),
+    ] {
+        if context.contains_key(key) {
+            continue;
+        }
+        match std::env::var(variable) {
+            Ok(value) if !value.is_empty() => {
+                context.insert(key.to_owned(), Value::String(value));
+            }
+            Err(std::env::VarError::NotUnicode(_)) => {
+                return Err(CatsnackError::new(
+                    DiagnosticCode::Context,
+                    format!("{variable} is not valid Unicode"),
+                ));
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn plan_input(
+    input: &Path,
+    common: &CommonArgs,
+    limits: &Limits,
+) -> Result<catsnack::Plan, CatsnackError> {
     let target_os = common
         .target_os
         .map(TargetOs::from)
@@ -317,7 +408,7 @@ fn execute(
         )
     })?;
     let named_roots = parse_named_roots(&common.root, &current_dir)?;
-    let plan = if input == Path::new("-") {
+    if input == Path::new("-") {
         let entry_root = common
             .root_dir
             .as_ref()
@@ -331,9 +422,9 @@ fn execute(
             limits.clone(),
         )?
         .with_target_os(target_os)
-        .plan_bytes(&bytes)?
+        .plan_bytes(&bytes)
     } else {
-        let absolute_input = absolutize(&current_dir, &input);
+        let absolute_input = absolutize(&current_dir, input);
         let root_path = common
             .root_dir
             .as_ref()
@@ -362,39 +453,21 @@ fn execute(
             limits.clone(),
         )?
         .with_target_os(target_os)
-        .plan(&entry_relative)?
-    };
+        .plan(&entry_relative)
+    }
+}
 
-    let mut context = load_context(common.data.as_deref(), &limits)?;
-    apply_definitions(&mut context, &common.define)?;
-    reject_reserved_context(&context)?;
-    apply_environment(&plan, &mut context, &common.allow_env)?;
-    let rendered = render(&plan, &Value::Object(context))?;
-
-    if check {
-        let warnings =
-            deduplicated_warnings(plan.warnings().iter().chain(rendered.warnings.iter()));
-        report_warnings(&warnings, diagnostic_format);
-        return Ok(());
-    }
-    if let Some(destination) = output {
-        ensure_output_is_distinct(&destination, plan.source_paths())?;
-        atomic_write(&destination, rendered.text.as_bytes())?;
-    } else {
-        io::stdout()
-            .lock()
-            .write_all(rendered.text.as_bytes())
-            .map_err(|error| {
-                CatsnackError::new(
-                    DiagnosticCode::OutputIo,
-                    format!("cannot write stdout: {error}"),
-                )
-            })?;
-    }
-    if report_missing {
-        report_warnings(&rendered.warnings, diagnostic_format);
-    }
-    Ok(())
+fn write_stdout(bytes: &[u8]) -> Result<(), CatsnackError> {
+    let mut stdout = io::stdout().lock();
+    stdout
+        .write_all(bytes)
+        .and_then(|()| stdout.flush())
+        .map_err(|error| {
+            CatsnackError::new(
+                DiagnosticCode::OutputIo,
+                format!("cannot write stdout: {error}"),
+            )
+        })
 }
 
 fn reject_reserved_context(context: &Map<String, Value>) -> Result<(), CatsnackError> {

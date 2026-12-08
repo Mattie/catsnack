@@ -31,7 +31,16 @@ never reaches Chatsnack's private prompt-building methods. Chatsnack resolves
 each requested name through the same formatter and filling callbacks used by
 its normal Chat API.
 
-The scanner and conditional structure are catsnack-owned. MiniJinja is confined to expression parsing and evaluation inside active value and condition nodes. Its only built-in data is the fixed `os` object, and it cannot see includes, files, process environment, clocks, randomness, loaders, templates, or network APIs.
+The scanner and conditional structure are catsnack-owned. MiniJinja is confined to expression parsing and evaluation inside active value and condition nodes. Its built-in data is the fixed `os` object and private precomputed Boolean decisions. It cannot see includes, files, process environment, clocks, randomness, loaders, templates, or network APIs.
+
+Literal decision calls are discovered and lowered to private Boolean lookups
+while preserving authored expression text for provenance. Plans expose question
+IDs and every static reference site, including its physical Markdown owner.
+Native rendering requires precomputed answers. The optional adapter evaluates
+one dynamic Sampler and each distinct named sibling YAML independently with
+the same supplied request, then renders once. Named assets keep normal
+chatsnack loading, composition, and execution settings; no private preparation
+hooks are used. See [decisions](decisions.md).
 
 ## Determinism boundary
 
@@ -58,3 +67,5 @@ The 0.1 CLI emits only flattened text. catsnack does not define a Snackplatter m
 ## Trust boundary
 
 Template text and include requests may be hostile. Direct values, JSON context files, roots, environment grants, limit overrides, and output destinations are caller-controlled authority. The operating system, the executable, approved root owners, and reviewed locked dependencies are trusted. See [the security model](security.md) for enforcement details.
+
+<!-- 🐈{#raw} -->

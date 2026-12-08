@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>{{ title }} · catsnack</title>
+  <link rel="stylesheet" href="{{ rootPrefix }}assets/docs.css">
+  <script type="module" src="{{ rootPrefix }}assets/navigation.mjs"></script>
+  {% if isHarness %}<script type="module" src="{{ rootPrefix }}assets/token-ledger.mjs"></script>{% endif %}
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header"><a class="brand" href="{{ rootPrefix }}index.html"><span aria-hidden="true">🐈</span> catsnack</a><span class="header-label">Documentation</span><a class="repository" href="https://github.com/Mattie/catsnack">GitHub ↗</a></header>
+  <div class="site-shell">
+    <aside class="sidebar"><nav aria-label="Documentation"><details class="mobile-nav" open><summary>Documentation</summary>
+      {% for group in navigation %}
+      <div class="nav-group"><h2>{{ group.label }}</h2><ul>{% for item in group.items %}<li><a href="{{ rootPrefix }}{{ item.output }}"{% if item.source == sourcePath %} aria-current="page"{% endif %}>{{ item.label }}</a></li>{% endfor %}</ul></div>
+      {% endfor %}
+    </details></nav></aside>
+    <main id="main" class="article{% if isHarness %} harness-article{% endif %}">
+      {% if status %}<p class="document-status">Status: {{ status }}</p>{% endif %}
+      {{ content | safe }}
+      <footer class="article-footer"><a href="{{ rootPrefix }}index.html">catsnack docs</a><a href="https://github.com/Mattie/catsnack/blob/main/{{ sourcePath }}">Markdown source ↗</a></footer>
+    </main>
+  </div>
+</body>
+</html>
+{% raw %}<!-- 🐈{#raw} -->{% endraw %}

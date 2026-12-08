@@ -4,6 +4,9 @@
 
 catsnack is under initial development.
 
+- The CLI can render several Markdown files in one invocation and accept agent identity defaults from the launcher.
+- Templates can use inline decisions and named Sampler results. Offline renders accept supplied answers, and the Python adapter can resolve missing answers with explicit Sampler permission.
+- Added a documentation site and a lightweight read-only Markdown skill.
 - Added `🐈{#raw}` headers and footers, plus hidden `<!-- 🐈{#raw} -->` footers, to preserve literal documentation.
 - `catsnack cat INPUT` copies one file or stdin (`-`) to stdout as arbitrary bytes, with separate `E_INPUT_IO` and `E_OUTPUT_IO` diagnostics.
 

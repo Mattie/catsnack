@@ -12,6 +12,8 @@ pub enum DiagnosticCode {
     Syntax,
     #[serde(rename = "E_EXPR")]
     Expression,
+    #[serde(rename = "E_DECISION")]
+    Decision,
     #[serde(rename = "E_INCLUDE_PATH")]
     IncludePath,
     #[serde(rename = "E_ROOT")]
@@ -68,6 +70,7 @@ impl DiagnosticCode {
             Self::Utf8 => "E_UTF8",
             Self::Syntax => "E_SYNTAX",
             Self::Expression => "E_EXPR",
+            Self::Decision => "E_DECISION",
             Self::IncludePath => "E_INCLUDE_PATH",
             Self::Root => "E_ROOT",
             Self::IncludeIo => "E_INCLUDE_IO",

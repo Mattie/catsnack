@@ -9,7 +9,9 @@ mod target_os;
 
 pub use diagnostic::{CatsnackError, DiagnosticCode, IncludeFrame, SourceLocation};
 pub use limits::Limits;
-pub use plan::{FileRoot, Plan, Planner, Reference};
-pub use render::{ConditionalSelection, RenderEvent, RenderEventKind, Rendered, render};
+pub use plan::{Decision, FileRoot, Plan, Planner, Reference, ReferenceSite};
+pub use render::{
+    ConditionalSelection, RenderEvent, RenderEventKind, Rendered, render, render_with_decisions,
+};
 pub use syntax::{IncludePolicy, SourceSpan, SyntaxProfile};
 pub use target_os::TargetOs;

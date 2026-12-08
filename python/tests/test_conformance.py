@@ -29,7 +29,7 @@ def test_python_binding_matches_shared_conformance_corpus(case, tmp_path):
             roots=roots,
             profile=case["syntax"],
             target_os=case.get("target_os"),
-        ).render(case.get("context", {}))
+        ).render(case.get("context", {}), decisions=case.get("decisions"))
     except catsnack.CatsnackError as error:
         if expected_error is None:
             raise

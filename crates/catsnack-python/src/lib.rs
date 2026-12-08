@@ -1,4 +1,6 @@
-use catsnack::{CatsnackError, FileRoot, Limits, Plan, Planner, SyntaxProfile, TargetOs, render};
+use catsnack::{
+    CatsnackError, FileRoot, Limits, Plan, Planner, SyntaxProfile, TargetOs, render_with_decisions,
+};
 use pyo3::create_exception;
 use pyo3::exceptions::PyException;
 use pyo3::prelude::*;
@@ -13,6 +15,20 @@ struct PyPlan {
 
 #[pymethods]
 impl PyPlan {
+    #[getter]
+    fn decisions_json(&self) -> String {
+        serde_json::to_string(self.plan.decisions()).expect("serializable decision metadata")
+    }
+
+    #[getter]
+    fn reference_sites_json(&self) -> String {
+        serde_json::to_string(self.plan.reference_sites()).expect("serializable reference metadata")
+    }
+
+    #[getter]
+    fn context_json_bytes(&self) -> usize {
+        self.plan.limits().context_json_bytes
+    }
     #[getter]
     fn required_references(&self) -> Vec<String> {
         self.plan
@@ -31,7 +47,8 @@ impl PyPlan {
             .collect()
     }
 
-    fn render_json(&self, context_json: &str) -> PyResult<String> {
+    #[pyo3(signature = (context_json, decisions_json=None))]
+    fn render_json(&self, context_json: &str, decisions_json: Option<&str>) -> PyResult<String> {
         let context: Value = serde_json::from_str(context_json).map_err(|_| {
             CatsnackNativeError::new_err((
                 "E_CONTEXT",
@@ -39,7 +56,14 @@ impl PyPlan {
                 r#"{"code":"E_CONTEXT","message":"render context must be valid JSON"}"#,
             ))
         })?;
-        let rendered = render(&self.plan, &context).map_err(native_error)?;
+        let decisions = serde_json::from_str(decisions_json.unwrap_or("{}")).map_err(|_| {
+            native_error(CatsnackError::new(
+                catsnack::DiagnosticCode::Decision,
+                "decisions must map IDs to Boolean answers",
+            ))
+        })?;
+        let rendered =
+            render_with_decisions(&self.plan, &context, &decisions).map_err(native_error)?;
         serde_json::to_string(&json!({
             "text": rendered.text,
             "events": rendered.events,

@@ -1,0 +1,16 @@
+{
+  "name": "catsnack-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "eleventy",
+    "test": "node --test tests/*.test.mjs",
+    "check": "npm run build && npm test"
+  },
+  "engines": { "node": ">=22" },
+  "devDependencies": {
+    "@11ty/eleventy": "3.1.6",
+    "github-slugger": "2.0.0",
+    "linkedom": "0.18.13"
+  }
+}

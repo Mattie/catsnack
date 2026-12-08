@@ -17,7 +17,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-chatsnack = ["chatsnack>=0.8.1,<0.9"]
+chatsnack = ["chatsnack>=0.9.2,<0.10"]
 
 [tool.maturin]
 manifest-path = "../crates/catsnack-python/Cargo.toml"

@@ -1,5 +1,5 @@
 use crate::limits::checked_increment;
-use crate::syntax::{IncludePolicy, ParsedNode, location, parse_source};
+use crate::syntax::{IncludePolicy, ParsedNode, decision_calls, location, parse_source};
 use crate::{
     CatsnackError, DiagnosticCode, IncludeFrame, Limits, SourceLocation, SourceSpan, SyntaxProfile,
     TargetOs,
@@ -93,6 +93,7 @@ pub(crate) enum PlanNodeKind {
     Escaped(String),
     Value {
         expression: String,
+        evaluation_expression: String,
     },
     Include {
         request: String,
@@ -110,6 +111,7 @@ pub(crate) enum PlanNodeKind {
 #[derive(Clone, Debug)]
 pub(crate) struct PlannedConditionalArm {
     pub(crate) expression: String,
+    pub(crate) evaluation_expression: String,
     pub(crate) span: SourceSpan,
     pub(crate) nodes: Vec<PlanNode>,
 }
@@ -136,6 +138,22 @@ pub struct Reference {
     pub source: SourceLocation,
 }
 
+/// Every reference site, including its physical Markdown owner when file-backed.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct ReferenceSite {
+    pub name: String,
+    pub source: SourceLocation,
+    pub source_path: Option<PathBuf>,
+}
+
+/// One unique literal question and all its occurrences in this plan.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct Decision {
+    pub id: String,
+    pub question: String,
+    pub sources: Vec<SourceLocation>,
+}
+
 /// A frozen file graph ready for repeated deterministic rendering.
 #[derive(Clone, Debug)]
 pub struct Plan {
@@ -143,11 +161,26 @@ pub struct Plan {
     pub(crate) limits: Limits,
     pub(crate) target_os: TargetOs,
     references: Vec<Reference>,
+    reference_sites: Vec<ReferenceSite>,
+    decisions: Vec<Decision>,
     source_paths: Vec<PathBuf>,
     warnings: Vec<CatsnackError>,
 }
 
 impl Plan {
+    /// Return the bounds selected when this plan was built.
+    pub fn limits(&self) -> &Limits {
+        &self.limits
+    }
+    /// Return unique inline questions in discovery order, including every arm.
+    pub fn decisions(&self) -> &[Decision] {
+        &self.decisions
+    }
+
+    /// Return every static reference occurrence with its physical source owner.
+    pub fn reference_sites(&self) -> &[ReferenceSite] {
+        &self.reference_sites
+    }
     /// Return static references from every conditional arm in source order.
     pub fn required_references(&self) -> &[Reference] {
         &self.references
@@ -173,6 +206,9 @@ pub struct Planner {
     active: HashSet<SourceIdentity>,
     references: Vec<Reference>,
     seen_references: HashSet<String>,
+    reference_sites: Vec<ReferenceSite>,
+    decisions: Vec<Decision>,
+    decision_indices: HashMap<String, usize>,
     source_paths: Vec<PathBuf>,
     warnings: Vec<CatsnackError>,
     unique_source_bytes: usize,
@@ -246,6 +282,9 @@ impl Planner {
             active: HashSet::new(),
             references: Vec::new(),
             seen_references: HashSet::new(),
+            reference_sites: Vec::new(),
+            decisions: Vec::new(),
+            decision_indices: HashMap::new(),
             source_paths: Vec::new(),
             warnings: Vec::new(),
             unique_source_bytes: 0,
@@ -276,6 +315,8 @@ impl Planner {
             limits: self.limits,
             target_os: self.target_os,
             references: self.references,
+            reference_sites: self.reference_sites,
+            decisions: self.decisions,
             source_paths: self.source_paths,
             warnings: self.warnings,
         })
@@ -338,6 +379,8 @@ impl Planner {
             limits: self.limits,
             target_os: self.target_os,
             references: self.references,
+            reference_sites: self.reference_sites,
+            decisions: self.decisions,
             source_paths: self.source_paths,
             warnings: self.warnings,
         })
@@ -439,6 +482,7 @@ impl Planner {
                         *span,
                         PlanNodeKind::Value {
                             expression: expression.clone(),
+                            evaluation_expression: self.record_decisions(expression, source, *span),
                         },
                     )
                 }
@@ -543,6 +587,11 @@ impl Planner {
                         self.record_references(&arm.references, source, arm.span);
                         planned_arms.push(PlannedConditionalArm {
                             expression: arm.expression.clone(),
+                            evaluation_expression: self.record_decisions(
+                                &arm.expression,
+                                source,
+                                arm.span,
+                            ),
                             span: arm.span,
                             nodes: self.build_nodes(
                                 source,
@@ -603,6 +652,14 @@ impl Planner {
 
     fn record_references(&mut self, references: &[String], source: &Arc<Source>, span: SourceSpan) {
         for reference in references {
+            self.reference_sites.push(ReferenceSite {
+                name: reference.clone(),
+                source: location(&source.display_path, &source.text, span.start),
+                source_path: self
+                    .roots
+                    .get(&source.identity.root_id)
+                    .map(|root| root.ambient_path.join(&source.identity.canonical_relative)),
+            });
             if self.seen_references.insert(reference.clone()) {
                 self.references.push(Reference {
                     name: reference.clone(),
@@ -610,6 +667,35 @@ impl Planner {
                 });
             }
         }
+    }
+
+    fn record_decisions(&mut self, expression: &str, source: &Source, span: SourceSpan) -> String {
+        let mut lowered = String::new();
+        let mut offset = 0;
+        // Parsing has already checked the narrow call grammar.
+        for call in decision_calls(expression).expect("validated decision calls") {
+            let index = *self
+                .decision_indices
+                .entry(call.question.clone())
+                .or_insert_with(|| {
+                    let index = self.decisions.len();
+                    self.decisions.push(Decision {
+                        id: format!("decision_{index}"),
+                        question: call.question.clone(),
+                        sources: Vec::new(),
+                    });
+                    index
+                });
+            let decision = &mut self.decisions[index];
+            decision
+                .sources
+                .push(location(&source.display_path, &source.text, span.start));
+            lowered.push_str(&expression[offset..call.start]);
+            lowered.push_str(&format!("__catsnack_decisions['{}']", decision.id));
+            offset = call.end;
+        }
+        lowered.push_str(&expression[offset..]);
+        lowered
     }
 
     fn load_source(
@@ -818,7 +904,7 @@ mod tests {
             &plan.root.nodes[1].kind,
             PlanNodeKind::Include { child, .. }
                 if matches!(child.as_deref(), Some(child)
-                    if matches!(&child.nodes[0].kind, PlanNodeKind::Value { expression } if expression == "name"))
+                    if matches!(&child.nodes[0].kind, PlanNodeKind::Value { expression, .. } if expression == "name"))
         ));
     }
 

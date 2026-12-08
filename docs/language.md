@@ -41,12 +41,27 @@ The value scanner balances `()`, `[]`, and `{}` outside single- and double-quote
 - strict undefined detection;
 - one registered filter, `default`;
 - one immutable built-in object, `os`;
+- literal `decision("…")` forms backed by precomputed Boolean answers;
 - an immutable JSON-like context;
 - fuel and recursion limits;
 - no other globals, functions, methods, loaders, templates, time, randomness, environment access, or network access;
 - no `+`, `*`, or `~` operator outside a string literal.
 
 Supported results are strings, null, booleans, integers, and finite floats. Strings are emitted raw; null is `null`; booleans are lowercase; numbers use stable JSON spelling. Collections, iterables, bytes, and host objects fail. An undefined expression emits no text after filters have had a chance to supply a value. Inserted strings remain opaque.
+
+## Decisions
+
+`decision("nonempty literal")` is a catsnack expression form for a precomputed
+Boolean judgment. Planning discovers it across every conditional arm and
+deduplicates exact question strings. Dynamic arguments and additional or
+keyword arguments fail with `E_DECISION`. Native rendering requires all answers
+by their plan-local IDs before output; it performs no model work.
+
+The optional adapter also evaluates `sampler.Name.question.choice`, `.score`,
+and `.confidence` from independent sibling YAML assets. It batches inline
+questions only. See [decisions](decisions.md) for authority, lookup, offline
+answers, and the exact Jev tokenizer contract. `__catsnack_decisions` is reserved
+in source and context.
 
 ## Target OS defines
 

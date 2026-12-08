@@ -47,12 +47,27 @@ _Avoid_: Environment variable, caller define
 ## Planning and output
 
 **Render context**:
-The bounded JSON-like object used to evaluate value expressions.
+The bounded JSON-like object used to evaluate value expressions. The CLI can supply top-level agent identity values from three fixed launcher variables. Template access to process environment names requires a separate grant.
 _Avoid_: Context when the distinction from model context matters
 
 **Model context**:
 The input visible to a model, which may contain catsnack output along with material from the surrounding harness. It is outside the catsnack core.
 _Avoid_: Render context
+
+**Inline decision**:
+A literal question in `decision("…")`, discovered across all planned arms and
+consumed as a typed Boolean answer. Exact duplicates share one plan-local ID
+and one dynamic Sampler evaluation through the optional adapter.
+
+**Named Sampler**:
+A saved chatsnack YAML asset selected by `sampler.Name.question.field` beside
+its referring Markdown. Its questions, settings, and result namespace remain
+independent of the dynamic Sampler and other named assets.
+
+**Decision request**:
+The latest request supplied by the harness. The dynamic Sampler receives this
+string unchanged as data; named Samplers receive it as the ordinary `request`
+filling. Automatic token windowing is deferred to v1.1.
 
 **Plan**:
 An immutable source graph with fixed source bytes, identities, include relationships, static references, syntax profile, target OS, and limits.
@@ -71,3 +86,5 @@ _Avoid_: Morsel
 **Capability root**:
 An approved directory boundary within which catsnack may resolve and read sources. Entry and named roots grant filesystem authority independently of render-context and environment authority.
 _Avoid_: Search path, include path
+
+<!-- 🐈{#raw} -->

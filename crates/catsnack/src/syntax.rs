@@ -451,6 +451,13 @@ fn parse_expression(
         .at(location(path, text, expression_start)));
     }
     validate_expression_policy(path, text, expression_start, expression)?;
+    decision_calls(expression).map_err(|message| {
+        CatsnackError::new(DiagnosticCode::Decision, message).at(location(
+            path,
+            text,
+            expression_start,
+        ))
+    })?;
     let environment = expression_environment(10_000, 64);
     let compiled = environment
         .compile_expression(expression)
@@ -462,6 +469,16 @@ fn parse_expression(
             ))
         })?;
     let mut references: Vec<_> = compiled.undeclared_variables(true).into_iter().collect();
+    if references.iter().any(|reference| {
+        reference == "__catsnack_decisions" || reference.starts_with("__catsnack_decisions.")
+    }) {
+        return Err(CatsnackError::new(
+            DiagnosticCode::Decision,
+            "the internal decision namespace is unavailable in authored expressions",
+        )
+        .at(location(path, text, expression_start)));
+    }
+    references.retain(|reference| reference != "decision");
     references.sort_by(|left, right| {
         expression
             .find(left)
@@ -471,6 +488,98 @@ fn parse_expression(
     });
     references.dedup();
     Ok((expression.to_owned(), references))
+}
+
+pub(crate) struct DecisionCall {
+    pub question: String,
+    pub start: usize,
+    pub end: usize,
+}
+
+/// Inspect calls in an already bounded expression, ignoring quoted text and attributes.
+pub(crate) fn decision_calls(expression: &str) -> Result<Vec<DecisionCall>, &'static str> {
+    let bytes = expression.as_bytes();
+    let mut calls = Vec::new();
+    let mut index = 0;
+    let mut previous = None;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if byte == b'\'' || byte == b'"' {
+            index = string_end(bytes, index).ok_or("invalid decision string literal")?;
+            previous = Some(b'"');
+        } else if byte.is_ascii_alphabetic() || byte == b'_' {
+            let start = index;
+            index += 1;
+            while index < bytes.len()
+                && (bytes[index].is_ascii_alphanumeric() || bytes[index] == b'_')
+            {
+                index += 1;
+            }
+            if &expression[start..index] == "decision" && previous != Some(b'.') {
+                while bytes.get(index).is_some_and(u8::is_ascii_whitespace) {
+                    index += 1;
+                }
+                if bytes.get(index) != Some(&b'(') {
+                    return Err("decision requires exactly one nonempty string literal");
+                }
+                index += 1;
+                while bytes.get(index).is_some_and(u8::is_ascii_whitespace) {
+                    index += 1;
+                }
+                let literal_start = index;
+                if !matches!(bytes.get(index), Some(b'\'' | b'"')) {
+                    return Err("decision requires exactly one nonempty string literal");
+                }
+                index = string_end(bytes, index).ok_or("invalid decision string literal")?;
+                let environment = expression_environment(10_000, 64);
+                let value = environment
+                    .compile_expression(&expression[literal_start..index])
+                    .and_then(|literal| literal.eval(()))
+                    .map_err(|_| "invalid decision string literal")?;
+                let question = value
+                    .as_str()
+                    .ok_or("invalid decision string literal")?
+                    .to_owned();
+                if question.trim().is_empty() {
+                    return Err("decision question must not be empty");
+                }
+                while bytes.get(index).is_some_and(u8::is_ascii_whitespace) {
+                    index += 1;
+                }
+                if bytes.get(index) != Some(&b')') {
+                    return Err("decision requires exactly one nonempty string literal");
+                }
+                index += 1;
+                calls.push(DecisionCall {
+                    question,
+                    start,
+                    end: index,
+                });
+            }
+            previous = Some(b'a');
+        } else {
+            if !byte.is_ascii_whitespace() {
+                previous = Some(byte);
+            }
+            index += 1;
+        }
+    }
+    Ok(calls)
+}
+
+fn string_end(bytes: &[u8], start: usize) -> Option<usize> {
+    let quote = bytes[start];
+    let mut index = start + 1;
+    while index < bytes.len() {
+        if bytes[index] == b'\\' {
+            index += 2;
+        } else if bytes[index] == quote {
+            return Some(index + 1);
+        } else {
+            index += 1;
+        }
+    }
+    None
 }
 
 fn build_conditionals(
@@ -855,6 +964,15 @@ fn syntax_error(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decision_scanner_respects_quotes_attributes_and_multiple_calls() {
+        let calls = decision_calls("decision('A\\'s?') and decision( \"B 🦊?\" ) and 'decision(ignored)' and obj.decision('method')").unwrap();
+        assert_eq!(calls.len(), 2);
+        assert_eq!(calls[0].question, "A's?");
+        assert_eq!(calls[1].question, "B 🦊?");
+        assert_eq!(string_end(b"'trailing\\", 0), None);
+    }
 
     #[test]
     fn raw_declaration_ranges_exclude_only_metadata() {

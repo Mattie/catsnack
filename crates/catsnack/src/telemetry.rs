@@ -1,6 +1,6 @@
-use chrono::{DateTime, SecondsFormat, Utc};
 use file_rotate::{ContentLimit, FileRotate, compression::Compression, suffix::AppendCount};
 use fs2::FileExt;
+use jiff::Timestamp;
 use serde::Deserialize;
 use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
@@ -49,7 +49,7 @@ enum Mode {
 impl Session {
     /// Attempts to start telemetry without changing command behavior on failure.
     pub fn start(arguments: &[OsString]) -> Self {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let invocation = invocation_id(now);
         let started = Instant::now();
         let Some(root) = config_root() else {
@@ -76,7 +76,7 @@ impl Session {
             return;
         };
         let line = finish_line(
-            Utc::now(),
+            Timestamp::now(),
             &self.invocation,
             exit_code,
             self.started.elapsed().as_millis(),
@@ -272,16 +272,12 @@ fn set_private_file_permissions(_path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn invocation_id(now: DateTime<Utc>) -> String {
-    format!(
-        "{}-{}",
-        now.timestamp_nanos_opt().unwrap_or_default(),
-        std::process::id()
-    )
+fn invocation_id(now: Timestamp) -> String {
+    format!("{}-{}", now.as_nanosecond(), std::process::id())
 }
 
 fn start_line(
-    timestamp: DateTime<Utc>,
+    timestamp: Timestamp,
     invocation: &str,
     current_dir: Option<&Path>,
     arguments: &[OsString],
@@ -302,7 +298,7 @@ fn start_line(
         .join(",");
     format!(
         "{} format=1 event=START invocation={} tool=catsnack version={} pid={} cwd={} argv=[{}] lossy={}\n",
-        timestamp.to_rfc3339_opts(SecondsFormat::Millis, true),
+        timestamp.strftime("%Y-%m-%dT%H:%M:%S%.3fZ"),
         invocation,
         env!("CARGO_PKG_VERSION"),
         std::process::id(),
@@ -313,14 +309,14 @@ fn start_line(
 }
 
 fn finish_line(
-    timestamp: DateTime<Utc>,
+    timestamp: Timestamp,
     invocation: &str,
     exit_code: i32,
     duration_ms: u128,
 ) -> String {
     format!(
         "{} format=1 event=FINISH invocation={} exit={} duration_ms={}\n",
-        timestamp.to_rfc3339_opts(SecondsFormat::Millis, true),
+        timestamp.strftime("%Y-%m-%dT%H:%M:%S%.3fZ"),
         invocation,
         exit_code,
         duration_ms,
@@ -341,15 +337,10 @@ fn quote(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
 
     #[test]
     fn event_lines_have_stable_escaped_text() {
-        let timestamp = Utc
-            .with_ymd_and_hms(2026, 8, 29, 18, 22, 1)
-            .single()
-            .expect("valid timestamp")
-            + chrono::Duration::milliseconds(123);
+        let timestamp = "2026-08-29T18:22:01.123Z".parse().expect("valid timestamp");
         let arguments = vec![
             OsString::from("catsnack"),
             OsString::from("line\nbreak"),

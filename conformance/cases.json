@@ -258,6 +258,44 @@
       },
       "context": {},
       "expected_output": "Vw=="
+    },
+    {
+      "id": "decisions.unicode",
+      "syntax": "unicode",
+      "entry": "entry.md",
+      "files": {
+        "entry.md": "8J+QiHsjaWYgZGVjaXNpb24oIk1lZGljYWw/Iil9eWVz8J+mig0K8J+QiHsjZWxzZX1ub/CfkIh7I2VuZGlmfQ=="
+      },
+      "context": {},
+      "decisions": {"decision_0": true},
+      "expected_output": "eWVz8J+mig0K"
+    },
+    {
+      "id": "decisions.ascii",
+      "syntax": "ascii",
+      "entry": "entry.md",
+      "files": {
+        "entry.md": "Q0FUeyNpZiBkZWNpc2lvbigiTWVkaWNhbD8iKX15ZXNDQVR7I2Vsc2V9bm9DQVR7I2VuZGlmfQ=="
+      },
+      "context": {},
+      "decisions": {"decision_0": false},
+      "expected_output": "bm8="
+    },
+    {
+      "id": "decisions.invalid",
+      "syntax": "unicode",
+      "entry": "entry.md",
+      "files": {"entry.md": "8J+QiHtkZWNpc2lvbih2YXJpYWJsZSl9"},
+      "context": {},
+      "expected_error": "E_DECISION"
+    },
+    {
+      "id": "decisions.missing",
+      "syntax": "unicode",
+      "entry": "entry.md",
+      "files": {"entry.md": "8J+QiHtkZWNpc2lvbigiUT8iKX0="},
+      "context": {},
+      "expected_error": "E_DECISION"
     }
   ]
 }

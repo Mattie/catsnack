@@ -23,6 +23,7 @@ struct Case {
     #[serde(default)]
     roots: BTreeMap<String, String>,
     context: serde_json::Value,
+    decisions: Option<BTreeMap<String, bool>>,
     expected_output: Option<String>,
     expected_error: Option<String>,
 }
@@ -37,7 +38,60 @@ fn native_cli_matches_the_shared_conformance_corpus() {
     assert_eq!(corpus.format_version, 1);
 
     for case in corpus.cases {
-        run_case(case);
+        if case.decisions.is_some() {
+            run_decision_case(case);
+        } else {
+            run_case(case);
+        }
+    }
+}
+
+fn run_decision_case(case: Case) {
+    use catsnack::{FileRoot, Limits, Planner, SyntaxProfile, render_with_decisions};
+    let temp = tempfile::tempdir().unwrap();
+    for (relative, encoded) in &case.files {
+        let path = temp.path().join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            path,
+            base64::engine::general_purpose::STANDARD
+                .decode(encoded)
+                .unwrap(),
+        )
+        .unwrap();
+    }
+    let roots = case
+        .roots
+        .iter()
+        .map(|(name, relative)| FileRoot::named(name, temp.path().join(relative)).unwrap())
+        .collect::<Vec<_>>();
+    let profile = if case.syntax == "ascii" {
+        SyntaxProfile::Ascii
+    } else {
+        SyntaxProfile::Unicode
+    };
+    let result = Planner::new(
+        FileRoot::entry(temp.path()).unwrap(),
+        roots,
+        profile,
+        Limits::default(),
+    )
+    .unwrap()
+    .plan(&case.entry)
+    .and_then(|plan| render_with_decisions(&plan, &case.context, case.decisions.as_ref().unwrap()));
+    match (result, case.expected_output, case.expected_error) {
+        (Ok(rendered), Some(encoded), None) => assert_eq!(
+            rendered.text.as_bytes(),
+            base64::engine::general_purpose::STANDARD
+                .decode(encoded)
+                .unwrap(),
+            "{} output",
+            case.id
+        ),
+        (Err(error), None, Some(code)) => {
+            assert_eq!(error.code.as_str(), code, "{} diagnostic", case.id)
+        }
+        (result, _, _) => panic!("{} unexpected result: {result:?}", case.id),
     }
 }
 

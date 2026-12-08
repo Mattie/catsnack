@@ -49,7 +49,23 @@ class Plan:
     def source_paths(self) -> tuple[str, ...]:
         return tuple(self._native_plan.source_paths)
 
-    def render(self, context: Mapping[str, Any] | None = None) -> Rendered:
+    @property
+    def decisions(self) -> tuple[Mapping[str, Any], ...]:
+        """Unique inline questions with stable plan-local IDs and source locations."""
+        return tuple(json.loads(self._native_plan.decisions_json))
+
+    @property
+    def reference_sites(self) -> tuple[Mapping[str, Any], ...]:
+        """All reference occurrences and their physical Markdown owners."""
+        return tuple(json.loads(self._native_plan.reference_sites_json))
+
+    def render(
+        self,
+        context: Mapping[str, Any] | None = None,
+        *,
+        decisions: Mapping[str, bool] | None = None,
+    ) -> Rendered:
+        """Render offline; every inline decision requires a Boolean keyed by its ID."""
         if context is not None and not isinstance(context, Mapping):
             raise TypeError("render context must be a mapping")
         _reject_reserved_context({} if context is None else context)
@@ -57,7 +73,11 @@ class Plan:
             {} if context is None else context,
             "render context",
         )
-        payload = _native_call(self._native_plan.render_json, encoded)
+        payload = _native_call(
+            self._native_plan.render_json,
+            encoded,
+            _encode_json({} if decisions is None else decisions, "decisions"),
+        )
         decoded = json.loads(payload)
         return Rendered(
             text=decoded["text"],
@@ -123,11 +143,13 @@ def plan_text(
 def render(
     path: str | os.PathLike[str],
     context: Mapping[str, Any] | None = None,
+    *,
+    decisions: Mapping[str, bool] | None = None,
     **plan_options: Any,
 ) -> Rendered:
     """Plan and render a file without filling adapters."""
 
-    return plan(path, **plan_options).render(context)
+    return plan(path, **plan_options).render(context, decisions=decisions)
 
 
 def _named_roots(
@@ -144,13 +166,15 @@ def _named_roots(
 
 
 def _reject_reserved_context(context: Mapping[str, Any]) -> None:
-    if "os" in context:
+    for key in ("os", "__catsnack_decisions"):
+        if key not in context:
+            continue
         raise CatsnackError(
             "E_CONTEXT",
-            "render context key 'os' is reserved by catsnack",
+            f"render context key '{key}' is reserved by catsnack",
             {
                 "code": "E_CONTEXT",
-                "message": "render context key 'os' is reserved by catsnack",
+                "message": f"render context key '{key}' is reserved by catsnack",
             },
         )
 

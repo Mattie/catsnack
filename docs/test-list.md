@@ -16,7 +16,7 @@ Story: render collision-heavy UTF-8 documents from explicit values, conditional 
 G1 through G5, G7, and G8 are green on the development host. G6 is green for isolated
 local and public-shaped Git installs; the real GitHub URL becomes the final
 gate after `main` is pushed. Hosted CI repeats command-level installation on
-Linux, macOS, and Windows. Chatsnack 0.8.1 is locally verified, and the Ubuntu
+Linux, macOS, and Windows. chatsnack 0.9.2 is locally verified, and the Ubuntu
 x64 leg in each wheel workflow installs that exact release and executes the
 real-resolver contract. Other wheel legs exercise the optional-dependency skip.
 
@@ -34,6 +34,24 @@ cases prove the same raw behavior through Rust and Python.
 
 G9 through G11 are green on the development host, including copying inputs larger
 than the streaming buffer. Migrated docs also pass exact-byte and hidden-footer smoke checks.
+
+## Decision Goal set
+
+- `G12_DYNAMIC_DECISIONS`: repeated literal questions across includes and all
+  conditional arms share one dynamic evaluation, with offline native parity.
+- `G13_NAMED_INDEPENDENCE`: inline questions plus two named assets make three
+  evaluations; settings, sibling Question/Text roots, and identical answer names
+  stay independent, while repeated fields reuse one Sample.
+- `G14_DECISION_AUTHORITY`: denied inference, malformed answers, context limits,
+  and oversized evaluations fail without successful output or rollover. Nested
+  Chat work respects its separate permission through Text and Question fillings.
+
+Steer tests cover literal-only grammar, both profiles, opacity, provenance,
+unchanged Unicode requests, explicit bindings, ambiguity/conflict errors, partial
+and fully supplied answers, and lazy imports. Rust and Python use the shared
+base64 corpus for byte-exact offline decisions. The real chatsnack 0.9.2 package
+is exercised with transport mocked, including request-length failures that
+produce one evaluation attempt without truncation or rollover.
 
 ## Steer rules
 
@@ -71,3 +89,5 @@ than the streaming buffer. Migrated docs also pass exact-byte and hidden-footer 
 - supported-platform capability fixtures never return an outside-root canary.
 - a Git installation pinned to one commit resolves only the checked-in locked dependency graph.
 - command tests never consult or mutate the developer's real telemetry profile.
+
+<!-- 🐈{#raw} -->

@@ -14,8 +14,8 @@
 
 All workspace packages use `publish = false`. catsnack 0.1 does not publish a
 crate, native archive, installer, SBOM, attestation, or signed binary.
-Chatsnack 0.8.1 has been verified locally against the real adapter; hosted
-contract testing remains pending until that version is published.
+The wheel workflow installs the published chatsnack 0.9.2 package on Ubuntu
+x64 for the filling and decision adapter contract tests.
 
 ## Local evidence
 
@@ -35,13 +35,15 @@ contract testing remains pending until that version is published.
    URL and invoke `catsnack` from a fresh step.
 3. Require the installed command to pass G6 plus the G1 rendering and G3
    authority companion smokes on supported hosted platforms.
-4. Require every Python wheel to pass installation and shared-corpus tests;
-   after Chatsnack 0.8.1 is published, the Ubuntu x64 leg must also install that
-   exact version and pass the real resolver contract, while unavailable platform
-   fixtures remain explicit recorded skips.
+4. Require every Python wheel to pass installation and shared-corpus tests.
+   The Ubuntu x64 job must also install chatsnack 0.9.2 and pass the real
+   adapter contract tests. Other platform jobs record skips for tests that
+   require chatsnack.
 5. Confirm the crate-local `LICENSE.md` is byte-identical to the repository
    license and the generated third-party notices match the locked graph.
 
 Crates.io publication is a later, explicit decision. That work starts with a
 fresh package inspection and does not inherit authorization from this Git-only
 installation phase.
+
+<!-- 🐈{#raw} -->

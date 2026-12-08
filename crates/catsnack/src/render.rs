@@ -57,16 +57,44 @@ pub struct Rendered {
 
 /// Render a frozen plan from one JSON object.
 pub fn render(plan: &Plan, context: &serde_json::Value) -> Result<Rendered, CatsnackError> {
+    render_with_decisions(plan, context, &std::collections::BTreeMap::new())
+}
+
+/// Render with typed, precomputed answers keyed by the plan's decision IDs.
+pub fn render_with_decisions(
+    plan: &Plan,
+    context: &serde_json::Value,
+    decisions: &std::collections::BTreeMap<String, bool>,
+) -> Result<Rendered, CatsnackError> {
     let context_object = context.as_object().ok_or_else(|| {
         CatsnackError::new(
             DiagnosticCode::LimitContext,
             "render context must be a JSON object",
         )
     })?;
-    if context_object.contains_key("os") {
+    if let Some(key) = ["os", "__catsnack_decisions"]
+        .into_iter()
+        .find(|key| context_object.contains_key(*key))
+    {
         return Err(CatsnackError::new(
             DiagnosticCode::Context,
-            "render context key 'os' is reserved by catsnack",
+            format!("render context key '{key}' is reserved by catsnack"),
+        ));
+    }
+
+    for decision in plan.decisions() {
+        if !decisions.contains_key(&decision.id) {
+            return Err(CatsnackError::new(
+                DiagnosticCode::Decision,
+                format!("missing Boolean answer for {}", decision.id),
+            )
+            .at(decision.sources[0].clone()));
+        }
+    }
+    if decisions.len() != plan.decisions().len() {
+        return Err(CatsnackError::new(
+            DiagnosticCode::Decision,
+            "unknown decision answer ID",
         ));
     }
     let context_bytes = serde_json::to_vec(context).map_err(|error| {
@@ -93,6 +121,10 @@ pub fn render(plan: &Plan, context: &serde_json::Value) -> Result<Rendered, Cats
     environment.add_global(
         "os",
         minijinja::Value::from_serialize(plan.target_os.defines()),
+    );
+    environment.add_global(
+        "__catsnack_decisions",
+        minijinja::Value::from_serialize(decisions),
     );
     let mut state = RenderState {
         environment,
@@ -167,10 +199,13 @@ impl RenderState<'_, '_> {
                         text,
                     ));
                 }
-                PlanNodeKind::Value { expression } => {
+                PlanNodeKind::Value {
+                    expression,
+                    evaluation_expression,
+                } => {
                     let compiled =
                         self.environment
-                            .compile_expression(expression)
+                            .compile_expression(evaluation_expression)
                             .map_err(|error| {
                                 CatsnackError::new(DiagnosticCode::Expression, error.to_string())
                                     .at(location(
@@ -261,7 +296,7 @@ impl RenderState<'_, '_> {
 
                     for (index, arm) in arms.iter().enumerate() {
                         if self.evaluate_condition(
-                            &arm.expression,
+                            &arm.evaluation_expression,
                             arm.span,
                             &node.source.display_path,
                             &node.source.text,

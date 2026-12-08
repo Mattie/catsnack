@@ -15,10 +15,10 @@ categories = ["command-line-utilities", "template-engine"]
 [features]
 default = ["cli"]
 cli = [
-    "dep:chrono",
     "dep:clap",
     "dep:file-rotate",
     "dep:fs2",
+    "dep:jiff",
     "dep:pathdiff",
     "dep:same-file",
     "dep:tempfile",
@@ -33,10 +33,10 @@ required-features = ["cli"]
 
 [dependencies]
 cap-std.workspace = true
-chrono = { workspace = true, optional = true }
 clap = { workspace = true, optional = true }
 file-rotate = { workspace = true, optional = true }
 fs2 = { workspace = true, optional = true }
+jiff = { workspace = true, optional = true }
 minijinja.workspace = true
 pathdiff = { workspace = true, optional = true }
 same-file = { workspace = true, optional = true }

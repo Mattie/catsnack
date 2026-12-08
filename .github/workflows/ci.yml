@@ -184,9 +184,9 @@ jobs:
       - name: Install and verify Chatsnack integration dependency
         if: matrix.os == 'ubuntu-24.04'
         run: |
-          python -m pip install --no-cache-dir chatsnack==0.8.1
+          python -m pip install --no-cache-dir chatsnack==0.9.2
           python -c "import chatsnack; chatsnack.resolve_fillings_a"
-          python -c "import sys; from importlib.metadata import version; installed = version('chatsnack'); sys.exit(0 if installed == '0.8.1' else f'expected Chatsnack 0.8.1, found {installed}')"
+          python -c "import sys; from importlib.metadata import version; installed = version('chatsnack'); sys.exit(0 if installed == '0.9.2' else f'expected chatsnack 0.9.2, found {installed}')"
           python -m pip check
       - name: Run Python binding and shared-conformance tests
         run: python -m pytest -q python/tests --import-mode=importlib

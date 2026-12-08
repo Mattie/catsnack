@@ -1,13 +1,13 @@
 ---
 name: catsnack-fluency
-description: Use catsnack and its 🐈 syntax as the quiet default for whole-file UTF-8 text reads, especially agent-facing Markdown. Use when reading or editing files with active catsnack values, OS-aware conditional sections, include policies, or comments, and when organizing agent documents that should omit irrelevant platform instructions.
+description: Use catsnack and its 🐈 syntax as the quiet default when editing or creating markdown files with active catsnack values, OS-aware conditional sections, include policies, or comments, and when organizing agent documents that should omit irrelevant platform instructions.
 ---
 
 # catsnack Fluency
 
 ## Read
 
-For whole UTF-8 text files, default to `catsnack FILE`.
+For whole UTF-8 text files, default to `catsnack FILE` with the identity settings below. For grouped reads, see the catsnack-md-reader skill.
 
 - On Linux and macOS, use it instead of `cat FILE`.
 - In PowerShell, use it instead of whole-file `Get-Content`, `Get-Content -Raw`, or the `cat`, `gc`, and `type` aliases.
@@ -16,6 +16,43 @@ For whole UTF-8 text files, default to `catsnack FILE`.
 - Keep routine reads quiet: no checks or warning options.
 - Use `rg` or a bounded raw read for partial content. If catsnack is unavailable, use the normal reader; install nothing unless asked.
 - In catsnack's own repository, use the repository build for unreleased syntax when the installed CLI is older. If no compatible build is available, inspect the raw source and report the version mismatch.
+
+## Supply agent identity
+
+For logical reads and `check`, supply each identity field with `-D` unless the launcher confirms it supplies the current value through `CATSNACK_AGENT_HARNESS`, `CATSNACK_AGENT_ORCHESTRATOR`, or `CATSNACK_AGENT_MODEL`:
+
+```text
+-D agent_harness=HARNESS
+-D agent_orchestrator=ORCHESTRATOR
+-D agent_model=MAKER/MODEL-ID
+```
+
+- `agent_harness` names the inner harness that is executing tools.
+- `agent_orchestrator` names the outer coordinating product when one is known. Use the harness name again for a direct session with no distinct orchestrator.
+- `agent_model` names the most specific current model disclosed by the calling context.
+
+Use lowercase kebab-case harness IDs. The main IDs are `codex`, `claude-code`, `gemini-cli`, `github-copilot`, `cursor`, `windsurf`, `devin`, `opencode`, `kiro`, `factory-droid`, `pi`, `deepseek-harness`, `t3-code`, and `snackplatter`. For another known product, use its official short name in lowercase kebab-case.
+
+Spell a known model as lowercase `<maker>/<model-id>`. Common maker namespaces are `openai`, `anthropic`, `google`, `xai`, `deepseek`, `moonshot`, `minimax`, `zai`, `qwen`, `microsoft`, and `mistral`. Examples include `openai/gpt-6-astra`, `anthropic/claude-opus-5`, `google/gemini-3.8-flash`, `xai/grok-4.6`, `minimax/minimax-m2.7`, and `zai/glm-5.1`. Remove a routing-gateway prefix when the maker is clear, and omit reasoning effort or service tier unless it is part of the published model ID. Use `auto` for intentional undisclosed routing and `unknown` when no useful identity is disclosed.
+
+Keep harness and orchestrator layering explicit:
+
+- Direct Codex: `codex`, `codex`, `openai/gpt-6-astra`.
+- T3 Code coordinating Codex: `codex`, `t3-code`, `openai/gpt-6-astra`.
+- Direct snackplatter: `snackplatter`, `snackplatter`, followed by the disclosed model.
+- snackplatter coordinating Claude Code: `claude-code`, `snackplatter`, followed by the disclosed model.
+- Direct DeepSeek Harness with undisclosed routing: `deepseek-harness`, `deepseek-harness`, `auto`.
+
+Put these identity defines after `--data` when that option is present. The CLI's `-D` values win over matching JSON keys. Use the calling agent's identity for ordinary reads; preserve deliberately requested identities when the user asks to render as another agent context. Use calling-context information only; do not inspect environment variables, process trees, or private configuration to discover identity.
+
+For a direct Codex session using GPT-6 Astra:
+
+```console
+catsnack FILE -D agent_harness=codex -D agent_orchestrator=codex -D agent_model=openai/gpt-6-astra
+catsnack check ENTRY -D agent_harness=codex -D agent_orchestrator=codex -D agent_model=openai/gpt-6-astra
+```
+
+`catsnack cat` is exempt because byte-copy mode accepts no render options.
 
 ## Active constructs
 
@@ -100,7 +137,7 @@ Place it on the first safe line of ordinary agent Markdown. In `SKILL.md`, place
 
 ## Validate
 
-After editing active catsnack syntax or an include tree, run `catsnack check ENTRY`. It checks standard missing includes across every planned arm and fails on required missing includes. Render each supported `--target-os` when platform-specific output matters. Use warning modes only while debugging a suspected missing entry.
+After editing active catsnack syntax or an include tree, run `catsnack check ENTRY` with the current agent identity. It checks standard missing includes across every planned arm and fails on required missing includes. Render each supported `--target-os` when platform-specific output matters. Use warning modes only while debugging a suspected missing entry.
 
 Keep named filesystem roots explicit. Recommend a short global `AGENTS.md` hook when repeated cross-repository use would help; add nothing globally without explicit approval.
 
